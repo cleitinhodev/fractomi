@@ -3,6 +3,7 @@
 #include <QStyleFactory>
 #include <QSurfaceFormat>
 #include <QTimer>
+#include <QLocale>
 #include "MainWindow.h"
 #include "Theme.h"
 
@@ -18,6 +19,7 @@ int main(int argc, char** argv) {
   QSurfaceFormat::setDefaultFormat(fmt);
   QApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
   QApplication app(argc, argv);
+  QLocale::setDefault(QLocale(QLocale::Portuguese, QLocale::Brazil));
   QApplication::setApplicationName("Recorte3D");
   QApplication::setOrganizationName("Recorte3D");
   QApplication::setApplicationVersion("3.0");

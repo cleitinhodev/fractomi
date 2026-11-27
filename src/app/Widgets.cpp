@@ -198,7 +198,7 @@ Segmented::Segmented(const QStringList& items, const QStringList& icons, QWidget
     if (i == items.size() - 1) extra += "border-top-right-radius:8px;border-bottom-right-radius:8px;";
     if (i > 0) extra += "border-left:none;";
     b->setStyleSheet("QToolButton{" + extra + "}");
-    b->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    b->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     b->setMinimumWidth(20);
     h->addWidget(b);
     btns_ << b;

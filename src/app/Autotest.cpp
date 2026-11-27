@@ -6,12 +6,14 @@
 #include <QMouseEvent>
 #include <QTextStream>
 #include <QThread>
+#include <QTimer>
 #include "MainWindow.h"
 #include "Tools.h"
 #include "Viewport.h"
 #include "Widgets.h"
 #include "core/Bvh.h"
 #include "core/SurfaceCut.h"
+#include "core/Subdivide.h"
 
 using namespace r3d;
 
@@ -337,6 +339,25 @@ bool MainWindow::autotest(const QString& dir) {
     shot("selecao");
   }
 
+  // 9b. janelas de ajuda e de exportação
+  {
+    auto grabModal = [&](const QString& name) {
+      QTimer::singleShot(700, this, [&, name] {
+        if (QWidget* w = QApplication::activeModalWidget()) {
+          QString fn = QString("%1/%2_%3.png").arg(dir).arg(++shotN, 2, 10, QChar('0')).arg(name);
+          w->grab().save(fn);
+          L.line("captura: " + QFileInfo(fn).fileName());
+          w->close();
+        }
+      });
+    };
+    grabModal("ajuda");
+    showHelp();
+    doc_->selectOnly({0});
+    grabModal("exportar");
+    exportDialog();
+  }
+
   // 10. exportação/importação em todos os formatos
   {
     QString ed = dir + "/export";
@@ -358,6 +379,26 @@ bool MainWindow::autotest(const QString& dir) {
     L.check(doc_->count() == 6 && allSolid(), QString("reimportar os 6 formatos: %1 peças estanques").arg(doc_->count()));
     vp_->frame(false, false);
     shot("reimportados");
+  }
+
+  // 11. desempenho de desenho com malha grande
+  {
+    fresh();
+    Mesh big = subdivide(subdivide(*doc_->part(0)->mesh, true), true);
+    size_t nt = big.triCount();
+    doc_->begin("teste");
+    doc_->setMesh(0, std::move(big));
+    idle();
+    vp_->repaint();
+    QElapsedTimer t;
+    t.start();
+    for (int k = 0; k < 20; ++k) {
+      vp_->cam.yaw += 2;
+      (void)vp_->grabFrame();
+    }
+    double ms = t.elapsed() / 20.0;
+    L.line(QString("  desenho de %1 triângulos: %2 ms/quadro (inclui leitura da imagem; renderizador por software llvmpipe neste teste)").arg(nt).arg(ms, 0, 'f', 1));
+    shot("malha_grande");
   }
 
   L.line(QString("tempo total: %1 s — falhas: %2").arg(total.elapsed() / 1000.0, 0, 'f', 1).arg(L.fails));
