@@ -102,9 +102,12 @@ void Viewport::layoutOverlays() {
     bottomBar_->move((width() - bottomBar_->width()) / 2, height() - bottomBar_->height() - 16);
   }
   int y = 14;
+  int minX = hintCard_->isVisible() ? hintCard_->geometry().right() + 16 : 14;
   for (auto* t : toasts_) {
     t->adjustSize();
-    t->move((width() - t->width()) / 2, y);
+    int x = std::max(minX, (width() - t->width()) / 2);
+    if (x + t->width() > int(cr.left()) - 12) x = std::max(14, int(cr.left()) - 12 - t->width());
+    t->move(x, y);
     y += t->height() + 8;
   }
 }
@@ -141,7 +144,7 @@ void Viewport::toast(const QString& text, int kind) {
   l->setGraphicsEffect(eff);
   l->show();
   toasts_.append(l);
-  while (toasts_.size() > 4) { auto* o = toasts_.takeFirst(); o->deleteLater(); }
+  while (toasts_.size() > 3) { auto* o = toasts_.takeFirst(); o->hide(); o->deleteLater(); }
   layoutOverlays();
   auto* in = new QPropertyAnimation(eff, "opacity", l);
   in->setDuration(160);

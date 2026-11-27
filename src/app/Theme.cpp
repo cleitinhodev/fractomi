@@ -122,7 +122,7 @@ QToolButton:checked { background: rgba(91,140,255,0.18); border-color: rgba(91,1
 QToolButton:disabled { color: #4a5160; }
 QToolButton#tool { text-align: left; padding: 7px 9px; font-size: 12.5px; }
 QToolButton#tool:checked { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 rgba(91,140,255,0.30), stop:1 rgba(139,92,246,0.14)); border-color: rgba(91,140,255,0.6); }
-QToolButton#seg { border-radius: 0; border: 1px solid %4; padding: 5px 10px; background: %6; }
+QToolButton#seg { border-radius: 0; border: 1px solid %4; padding: 5px 4px; background: %6; }
 QToolButton#seg:checked { background: rgba(91,140,255,0.25); border-color: rgba(91,140,255,0.7); }
 QToolButton#segL { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
 QToolButton#segR { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }

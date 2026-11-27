@@ -376,6 +376,16 @@ QWidget* MainWindow::buildRightBar() {
   hl->addWidget(panelStack_);
   hl->addStretch();
   sa->setWidget(holder);
+  // o conteúdo acompanha a largura visível (nada fica cortado à direita)
+  struct WidthSync : QObject {
+    QWidget* h;
+    WidthSync(QObject* p, QWidget* hh) : QObject(p), h(hh) {}
+    bool eventFilter(QObject* o, QEvent* e) override {
+      if (e->type() == QEvent::Resize) h->setFixedWidth(static_cast<QWidget*>(o)->width());
+      return false;
+    }
+  };
+  sa->viewport()->installEventFilter(new WidthSync(sa, holder));
   tv->addWidget(sa, 1);
   split->addWidget(top);
   // peças

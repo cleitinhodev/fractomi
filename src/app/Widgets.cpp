@@ -198,7 +198,8 @@ Segmented::Segmented(const QStringList& items, const QStringList& icons, QWidget
     if (i == items.size() - 1) extra += "border-top-right-radius:8px;border-bottom-right-radius:8px;";
     if (i > 0) extra += "border-left:none;";
     b->setStyleSheet("QToolButton{" + extra + "}");
-    b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    b->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    b->setMinimumWidth(20);
     h->addWidget(b);
     btns_ << b;
     connect(b, &QToolButton::clicked, this, [this, i] { setIndex(i, false); });
@@ -216,6 +217,7 @@ QPushButton* makeButton(const QString& text, const QString& icon, const QString&
   if (!icon.isEmpty()) b->setIcon(theme::icon(icon, objName == "primary" ? QColor("#ffffff") : theme::text, 16));
   if (!objName.isEmpty()) b->setObjectName(objName);
   b->setCursor(Qt::PointingHandCursor);
+  b->setMinimumWidth(10);  // pode encolher no painel estreito
   return b;
 }
 QLabel* mutedLabel(const QString& text, QWidget* parent) {
