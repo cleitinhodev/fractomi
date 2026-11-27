@@ -1,3 +1,5 @@
+#include <QOpenGLFunctions>
+#include <QOpenGLContext>
 #include "Viewport.h"
 #include <QApplication>
 #include <QGraphicsOpacityEffect>
@@ -234,6 +236,14 @@ void Viewport::paintGL() {
     R.endOutlineMask(theme::accent, 2.0f);
   }
   if (tool_) tool_->drawGL(R);
+  // a imagem 3D é opaca: alfa = 1 (evita cores estouradas na composição do widget)
+  {
+    auto* gl = QOpenGLContext::currentContext()->functions();
+    gl->glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+    gl->glClearColor(0, 0, 0, 1);
+    gl->glClear(GL_COLOR_BUFFER_BIT);
+    gl->glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+  }
   R.resetState();
 
   QPainter p(this);

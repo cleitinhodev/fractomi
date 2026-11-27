@@ -20,10 +20,15 @@ in vec3 vN; in vec3 vWN; in vec3 vVP; in vec3 vBary; in float vMask;
 uniform vec3 uColor; uniform float uAlpha; uniform int uMode; uniform float uWire; uniform float uHover;
 out vec4 frag;
 void main(){
-  vec3 n = normalize(vN); vec3 v = normalize(-vVP);
+  vec3 fn = cross(dFdx(vVP), dFdy(vVP));
+  vec3 n = vN;
+  if (!(dot(n, n) > 1e-12)) n = dot(fn, fn) > 0.0 ? fn : vec3(0.0, 0.0, 1.0);  // normal degenerada (polos)
+  n = normalize(n); vec3 v = normalize(-vVP);
   bool back = !gl_FrontFacing;
   if (back) n = -n;
-  vec3 wn = normalize(vWN) * (back ? -1.0 : 1.0);
+  vec3 wn = vWN;
+  if (!(dot(wn, wn) > 1e-12)) wn = vec3(0.0, 0.0, 1.0);
+  wn = normalize(wn) * (back ? -1.0 : 1.0);
   vec3 base = uColor;
   if (back && uMode == 0) base = mix(base, vec3(0.95, 0.28, 0.33), 0.65);
   vec3 L1 = normalize(vec3(-0.45, 0.65, 0.62)); vec3 L2 = normalize(vec3(0.7, -0.15, 0.45)); vec3 L3 = normalize(vec3(0.0, -0.8, -0.3));
@@ -43,6 +48,7 @@ void main(){
   }
   col += uHover * vec3(0.05, 0.07, 0.12);
   col = col / (1.0 + col * 0.15);
+  col = clamp(col, 0.0, 1.0);
   if (uMode == 1) { // fantasma translúcido
     float f = 0.35 + 0.65 * fres;
     frag = vec4(uColor * (0.55 + 0.6 * d1) + fres * 0.25, clamp(uAlpha * f + 0.08, 0.0, 1.0));
