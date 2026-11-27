@@ -8,8 +8,8 @@
 - [x] Testes `tests/test_core.cpp` (90 verificações passando no Linux).
 - [x] App Qt (tema, viewport OpenGL, 11 ferramentas, painéis, exportação, ajuda, autoteste `--autotest dir`)
 - [x] Autoteste Xvfb: 24 capturas, 0 falhas (`xvfb-run -a ./bld-linux/Recorte3D --autotest /tmp/at`)
-- [ ] Build Windows (mingw + Qt 6.8.2 mingw_64 em /workspace/qt-win)
-- [ ] Capturas Xvfb, teste wine, pacote em /workspace/recorte3d-entrega/v3
+- [x] Build Windows (mingw + Qt 6.8.2 mingw_64 em /workspace/qt-win); autoteste sob wine: 0 falhas
+- [x] Capturas Xvfb, teste wine, pacote em /workspace/recorte3d-entrega/v3 (zip Windows ~14 MB)
 
 ## Build
     cmake -S . -B bld-linux -G Ninja -DCMAKE_BUILD_TYPE=Release && ninja -C bld-linux
