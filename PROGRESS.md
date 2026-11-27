@@ -6,10 +6,16 @@
       (laço fechado, tampa estanque), pincel, encaixes (fixo/solto, folga), subdivisão, escultura,
       importação STL/OBJ/PLY/3MF/GLB/GLTF/FBX, exportação STL bin/ascii, OBJ, PLY, 3MF, GLB.
 - [x] Testes `tests/test_core.cpp` (90 verificações passando no Linux).
-- [ ] App Qt (tema, viewport OpenGL, ferramentas, painéis)
+- [x] App Qt (tema, viewport OpenGL, 11 ferramentas, painéis, exportação, ajuda, autoteste `--autotest dir`)
+- [x] Autoteste Xvfb: 24 capturas, 0 falhas (`xvfb-run -a ./bld-linux/Recorte3D --autotest /tmp/at`)
 - [ ] Build Windows (mingw + Qt 6.8.2 mingw_64 em /workspace/qt-win)
 - [ ] Capturas Xvfb, teste wine, pacote em /workspace/recorte3d-entrega/v3
 
 ## Build
     cmake -S . -B bld-linux -G Ninja -DCMAKE_BUILD_TYPE=Release && ninja -C bld-linux
     ./bld-linux/r3dtests
+
+## Windows (cruzado)
+    cmake -S . -B bld-win -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw64.cmake \
+      -DCMAKE_PREFIX_PATH=/workspace/qt-win/6.8.2/mingw_64 -DQT_HOST_PATH=/usr -DR3D_PAR=OFF -DR3D_BUILD_TESTS=ON
+    ninja -C bld-win
