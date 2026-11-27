@@ -23,7 +23,7 @@ set(MANIFOLD_PAR ${R3D_PAR} CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/manifold EXCLUDE_FROM_ALL)
 
-find_path(GLM_INCLUDE glm/glm.hpp PATHS ${CMAKE_SOURCE_DIR}/third_party/glm /usr/include NO_CMAKE_FIND_ROOT_PATH)
+set(GLM_INCLUDE ${CMAKE_SOURCE_DIR}/third_party/glm)
 
 # ---------------- núcleo ----------------
 add_library(r3dcore STATIC

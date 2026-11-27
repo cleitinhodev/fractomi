@@ -17,5 +17,5 @@
 
 ## Windows (cruzado)
     cmake -S . -B bld-win -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw64.cmake \
-      -DCMAKE_PREFIX_PATH=/workspace/qt-win/6.8.2/mingw_64 -DQT_HOST_PATH=/usr -DR3D_PAR=OFF -DR3D_BUILD_TESTS=ON
+      -DCMAKE_PREFIX_PATH=/workspace/qt-win/6.8.2/mingw_64 -DQT_HOST_PATH=/usr -DQT_HOST_PATH_CMAKE_DIR=/usr/lib/x86_64-linux-gnu/cmake -DR3D_PAR=OFF -DR3D_BUILD_TESTS=ON
     ninja -C bld-win
