@@ -274,6 +274,43 @@ SurfaceCut::Loop SurfaceCut::regionLoop(const std::vector<uint8_t>& sel) const {
   }
   size_t big = std::max_element(sizes.begin(), sizes.end()) - sizes.begin();
   for (size_t t = 0; t < nt; ++t) if (!inr[t] && comp[t] != (int)big) inr[t] = 1;
+  // da região pintada, só o maior pedaço conectado conta (respingos soltos são ignorados)
+  {
+    std::vector<int> rc(nt, -1);
+    std::vector<size_t> rs;
+    for (size_t s = 0; s < nt; ++s) {
+      if (!inr[s] || rc[s] >= 0) continue;
+      int cid = (int)rs.size();
+      std::vector<int> st{(int)s};
+      rc[s] = cid;
+      size_t cnt = 0;
+      while (!st.empty()) {
+        int t = st.back(); st.pop_back(); cnt++;
+        for (int k = 0; k < 3; ++k) {
+          int o = twinTri(3 * t + k);
+          if (o < 0 || !inr[o] || rc[o] >= 0) continue;
+          rc[o] = cid; st.push_back(o);
+        }
+      }
+      rs.push_back(cnt);
+    }
+    if (rs.size() > 1) {
+      int keep = int(std::max_element(rs.begin(), rs.end()) - rs.begin());
+      for (size_t t = 0; t < nt; ++t) if (inr[t] && rc[t] != keep) inr[t] = 0;
+    }
+  }
+  // suaviza a borda: triângulos com 2+ vizinhos na região entram (evita bicos e toques num ponto)
+  for (int pass = 0; pass < 2; ++pass) {
+    std::vector<uint8_t> add;
+    for (size_t t = 0; t < nt; ++t) {
+      if (inr[t]) continue;
+      int c = 0;
+      for (int k = 0; k < 3; ++k) { int o = twinTri(3 * t + k); if (o >= 0 && inr[o]) c++; }
+      if (c >= 2) add.push_back(1); else add.push_back(0);
+    }
+    size_t j = 0;
+    for (size_t t = 0; t < nt; ++t) if (!inr[t]) { if (add[j]) inr[t] = 1; j++; }
+  }
   std::unordered_map<uint32_t, uint32_t> nxt;
   for (size_t t = 0; t < nt; ++t) {
     if (!inr[t]) continue;
