@@ -15,7 +15,7 @@ Fx& Fx::I() {
   return *f;
 }
 Fx::Fx() {
-  timer_.setInterval(33);
+  timer_.setInterval(66);  // ~15 quadros/s: movimentos lentos, custo baixo (cada quadro recompõe a janela)
   timer_.setTimerType(Qt::CoarseTimer);
   clock_.start();
   connect(&timer_, &QTimer::timeout, this, [this] { emit tick(time()); });
@@ -298,8 +298,8 @@ void Heart::paintEvent(QPaintEvent*) {
   double beat = 0;
   if (anim) {  // batida dupla a cada 1,8 s
     double ph = std::fmod(t_, 1.8);
-    auto bump = [](double x, double c) { double d = (x - c) / 0.07; return std::exp(-d * d); };
-    beat = bump(ph, 0.10) + 0.7 * bump(ph, 0.32);
+    auto bump = [](double x, double c) { double d = (x - c) / 0.12; return std::exp(-d * d); };
+    beat = bump(ph, 0.15) + 0.7 * bump(ph, 0.48);
   }
   double s = 17 * (1 + 0.10 * beat + (hover_ ? 0.06 : 0));
   QRectF hr(width() / 2.0 - s / 2, height() / 2.0 - s / 2 + 0.5, s, s * 0.92);
