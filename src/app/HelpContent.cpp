@@ -1,0 +1,466 @@
+// Conteúdo do tutorial (janela de Ajuda). HTML simples suportado pelo QTextBrowser.
+#include "Help.h"
+
+#define K(x) "<span class=k>" x "</span>"
+#define IMG(f, cap) "<p class=img><img src=':/help/" f ".png'><br><span class=cap>" cap "</span></p>"
+#define TIP(x) "<table class=tip width='100%'><tr><td>💡 " x "</td></tr></table>"
+#define WARN(x) "<table class=warn width='100%'><tr><td>⚠️ " x "</td></tr></table>"
+
+const std::vector<HelpSection>& helpSections() {
+  static const std::vector<HelpSection> S = {
+{"intro", "Introdução", "sample", R"(
+<h1>Bem-vindo ao Fractomi</h1>
+<p>O <b>Fractomi</b> é um programa para <b>preparar modelos 3D para impressão</b>: você abre um modelo,
+corta em partes que cabem na mesa da impressora, adiciona <b>encaixes</b> (pinos e furos com folga) para
+montar depois, conserta malhas com problemas e exporta tudo pronto para o fatiador.</p>
+<h3>O que dá para fazer</h3>
+<ul>
+<li><b>Cortar</b> com plano reto ou curvo (arco), com cortador circular/esférico, com um contorno desenhado sobre a
+superfície ou pintando a região com um pincel — todas as peças saem <b>fechadas (estanques)</b>.</li>
+<li><b>Encaixes</b> editáveis: cilindro, quadrado, hexágono, cônico ou esfera, aplicados em par (pino + furo com folga),
+como pino solto ou livres numa peça só.</li>
+<li><b>Booleanas</b> (unir, subtrair, interseção), <b>escultura</b> com 6 pincéis, <b>subdivisão</b> e alta resolução.</li>
+<li><b>Verificar e reparar</b> malhas (buracos, normais invertidas, vértices soltos) e <b>medir</b> distâncias.</li>
+<li>Importa STL, OBJ, PLY, 3MF, GLB/GLTF e FBX; exporta STL, OBJ, PLY, 3MF e GLB.</li>
+</ul>
+<h3>Primeiros 60 segundos</h3>
+<ol>
+<li>Ao abrir, um <b>boneco de exemplo</b> é carregado. Use-o para testar (botão <b>Exemplo</b> no topo recarrega).</li>
+<li>Gire a vista com o <b>botão direito</b> do mouse, mova com o <b>botão do meio</b> e dê zoom com a <b>roda</b>.</li>
+<li>Escolha <b>Corte por plano</b> (tecla <b>P</b>), clique no boneco e pressione <b>Enter</b>: pronto, duas peças.</li>
+<li>Exporte com <b>Exportar</b> (<b>Ctrl+E</b>).</li>
+</ol>
+)" TIP("Toda operação pode ser desfeita com " K("Ctrl+Z") " (60 passos). Operações pesadas rodam em segundo plano: a vista continua navegável enquanto processa.")},
+
+{"interface", "Interface", "solid", R"(
+<h1>Interface</h1>
+)" IMG("interface", "Janela principal: ferramentas à esquerda, vista 3D no centro, painel e lista de peças à direita.") R"(
+<h3>Barra superior</h3>
+<ul>
+<li><b>Abrir</b>, <b>Exemplo</b> e <b>Exportar</b>; <b>desfazer/refazer</b> (o texto da dica mostra o que será desfeito).</li>
+<li><b>Sólido / Arestas / Raio-X</b>: modo de exibição. Raio-X deixa as peças translúcidas para ver por dentro.</li>
+<li><b>Navegação</b>: escolha o estilo de mouse que você já conhece (Fractomi, Blender, Maya, ZBrush).</li>
+<li>⚙️ <b>Preferências</b>, ❔ <b>Ajuda</b> (F1) e ❤️ <b>Apoie / Sobre</b>.</li>
+</ul>
+<h3>Barra da esquerda — ferramentas</h3>
+<p>Agrupadas em <b>Seleção</b>, <b>Cortes</b>, <b>Montagem</b>, <b>Modelagem</b> e <b>Análise</b>. Passe o mouse para ver o
+atalho e uma dica. <b>Esc</b> sempre volta para Selecionar.</p>
+<h3>Painel da direita</h3>
+<p>Mostra as opções da ferramenta ativa em <b>cartões</b>. Campos numéricos aceitam digitação (Enter confirma) e
+roda do mouse. Embaixo fica a lista de <b>Peças</b> (veja a seção Peças e camadas).</p>
+<h3>Vista 3D</h3>
+<ul>
+<li><b>Cubo de vista</b> no canto: clique numa face, aresta ou canto para olhar daquela direção.</li>
+<li>Botões abaixo do cubo: <b>enquadrar seleção</b> (F), <b>ver tudo</b> (Home) e <b>perspectiva/ortográfica</b> (5).</li>
+<li><b>Cartão de instruções</b> no canto superior esquerdo: explica a ferramenta ativa (pode fechar no ×).</li>
+<li><b>Avisos</b> aparecem embaixo, no centro (verde = sucesso, amarelo = atenção, vermelho = erro).</li>
+</ul>
+<h3>Barra de status</h3>
+<p>Mostra o que cada botão do mouse e as principais teclas fazem <b>naquela ferramenta</b>, a mensagem atual e o
+total de peças e triângulos.</p>
+)"},
+
+{"nav", "Navegação e presets", "move", R"(
+<h1>Navegação e presets</h1>
+<p>Escolha o preset em <b>Navegação</b> na barra superior. A barra de status sempre mostra os comandos do preset ativo.</p>
+<h3>Fractomi (padrão)</h3>
+<table class=grid>
+<tr><th>Ação</th><th>Mouse / teclado</th></tr>
+<tr><td>Girar a vista</td><td>)" K("Botão direito") R"( arrastar (gira em torno do ponto sob o cursor)</td></tr>
+<tr><td>Mover a vista</td><td>)" K("Botão do meio") R"( arrastar, ou )" K("Shift") R"( + botão direito</td></tr>
+<tr><td>Zoom</td><td>)" K("Roda") R"( (em direção ao cursor), ou )" K("Ctrl") R"( + botão direito</td></tr>
+<tr><td>Sem mouse de 3 botões</td><td>)" K("Alt") R"( + botão esquerdo gira; )" K("Alt+Shift") R"( + esquerdo move</td></tr>
+</table>
+<h3>Blender</h3>
+<p>)" K("Botão do meio") R"( gira, )" K("Shift") R"( + meio move, )" K("Ctrl") R"( + meio ou roda dá zoom.</p>
+<h3>Maya</h3>
+<p>)" K("Alt") R"( + esquerdo gira, )" K("Alt") R"( + meio move, )" K("Alt") R"( + direito dá zoom.</p>
+<h3>ZBrush</h3>
+<p>Arrastar com o esquerdo <b>no vazio</b> gira (com )" K("Alt") R"( move, com )" K("Ctrl") R"( zoom); botão direito gira,
+)" K("Alt") R"( + direito move.</p>
+<h3>Vistas rápidas (todos os presets)</h3>
+<table class=grid>
+<tr><td>)" K("F") R"(</td><td>Enquadrar a seleção</td><td>)" K("Home") R"(</td><td>Ver tudo</td></tr>
+<tr><td>)" K("1") R"(</td><td>Frente (Ctrl: trás)</td><td>)" K("3") R"(</td><td>Direita (Ctrl: esquerda)</td></tr>
+<tr><td>)" K("7") R"(</td><td>Topo (Ctrl: baixo)</td><td>)" K("0") R"(</td><td>Vista 3/4</td></tr>
+<tr><td>)" K("5") R"(</td><td>Perspectiva / ortográfica</td><td>Cubo</td><td>Clique em face, aresta ou canto</td></tr>
+</table>
+)" TIP("Em Preferências dá para desligar a <b>inércia</b> (a vista continuar girando depois de soltar) e o giro em torno do ponto sob o cursor.")},
+
+{"import", "Importar modelos", "open", R"(
+<h1>Importar modelos</h1>
+<ul>
+<li><b>Abrir</b> (<b>Ctrl+O</b>) ou <b>arraste</b> arquivos para a janela. Dá para abrir vários de uma vez.</li>
+<li>Formatos: <b>STL</b> (binário e texto), <b>OBJ</b>, <b>PLY</b>, <b>3MF</b> (todas as peças), <b>GLB/GLTF</b> e <b>FBX</b>.</li>
+<li>Unidade: o Fractomi trabalha em <b>milímetros</b>, como os fatiadores. Se o modelo vier minúsculo ou gigante, selecione a peça e
+aperte <b>S</b>, digite o fator e <b>Enter</b> (ex.: <b>S 1000</b> para modelos feitos em metros, <b>S 25.4</b> para polegadas),
+ou digite o tamanho em <b>Tamanho (mm)</b> na ferramenta Selecionar.</li>
+<li>Vértices repetidos são <b>soldados</b> na importação; a peça já aparece na lista com o diagnóstico
+(estanque ou com bordas abertas).</li>
+</ul>
+)" WARN("Faces <b>avermelhadas</b> mostram o lado de dentro da malha (buraco ou normal invertida). Use <b>Verificar e reparar</b> antes de cortar.")},
+
+{"plane", "Corte por plano (P)", "plane", R"(
+<h1>Corte por plano <span class=key>P</span></h1>
+)" IMG("plano", "O plano com as alças: setas e anéis posicionam, cantos redimensionam, losangos laranja curvam.") R"(
+<h3>Passo a passo</h3>
+<ol>
+<li><b>Clique</b> na peça: o plano vai até aquele ponto. <b>Ctrl+clique</b> alinha o plano à superfície clicada.</li>
+<li>Arraste as <b>setas</b> para mover, os <b>anéis</b> para girar e os <b>cantos</b> para mudar o tamanho do retângulo.</li>
+<li>No painel, <b>Plano de corte</b> traz botões de direção (horizontal, frontal, lateral), <b>Da vista</b> (de frente para a câmera)
+e <b>Inverter lado</b>; posição e ângulos exatos em mm e graus.</li>
+<li>Pressione <b>Enter</b> (ou <b>Cortar</b>). As duas metades recebem <b>tampas fechadas</b>.</li>
+</ol>
+<h3>Curvar em arco</h3>
+<p>Arraste os <b>losangos laranja</b> ou use <b>Curvar em X/Y (arco)</b> em <b>Tamanho e curvatura</b>: o corte vira uma superfície curva
+— ótimo para separar cabeças, cúpulas ou seguir a forma do modelo. <b>Deixar reto</b> zera a curvatura.
+Fora do retângulo o corte continua reto, na direção da borda.</p>
+)" IMG("plano_curvo", "Corte curvo: o arco segue a forma do ombro.") R"(
+<h3>Opções</h3>
+<ul>
+<li><b>Ver plano através da peça</b>: mostra o plano mesmo por trás da malha.</li>
+<li><b>Afastar peças</b>: depois do corte, separa as metades um pouco (só visual) para você enxergar o resultado.</li>
+<li>Com várias peças selecionadas, o plano corta <b>todas</b> de uma vez.</li>
+</ul>
+)" TIP("Se aparecer “O plano não atravessa a peça”, mova o plano para dentro dela (clique de novo na peça).")},
+
+{"circle", "Corte circular / furo (C)", "circle", R"(
+<h1>Corte circular / furo <span class=key>C</span></h1>
+)" IMG("circular", "Cortador cilíndrico posicionado na superfície.") R"(
+<ol>
+<li><b>Clique</b> na superfície: o cortador entra na peça, alinhado à face.</li>
+<li>Arraste o <b>ponto branco</b> da borda para mudar o <b>raio</b> e o <b>losango</b> para a <b>profundidade</b>.</li>
+<li>Escolha <b>Cilindro</b> ou <b>Esfera</b> (cavidades redondas). Em <b>Posição e direção</b> há valores exatos.</li>
+<li><b>Atravessar a peça toda</b> faz um furo passante. <b>Manter o miolo como peça</b> guarda o pedaço retirado como nova peça
+(útil para tampas e ímãs).</li>
+<li><b>Enter</b> recorta.</li>
+</ol>
+)" TIP("Para alojar um ímã de 6×3 mm, use diâmetro 6,2–6,4 mm e profundidade 3,2 mm.")},
+
+{"contour", "Contorno na superfície (L)", "contour", R"(
+<h1>Contorno na superfície <span class=key>L</span></h1>
+)" IMG("contorno", "Pontos clicados sobre a malha; o traço segue a superfície entre eles.") R"(
+<h3>Dois modos</h3>
+<ul>
+<li><b>Pontos</b>: clique sobre a peça para criar pontos; o traço segue a superfície entre eles (geodésico).</li>
+<li><b>Laço livre</b>: segure o botão e desenhe em volta da parte (ex.: em volta de um braço).</li>
+</ul>
+<h3>Fechar e cortar</h3>
+<ol>
+<li>Feche clicando no <b>primeiro ponto</b> (ou pressione Enter). O corte só acontece com o contorno <b>fechado</b>.</li>
+<li>Arraste pontos para ajustar; <b>botão direito</b> num ponto apaga; <b>Desfazer ponto</b> remove o último.</li>
+<li><b>Cortar pelo contorno</b> (Enter): as duas partes recebem <b>a mesma tampa</b> — fecham perfeitamente e encaixam uma na outra.</li>
+</ol>
+)" IMG("contorno_braco", "Para separar um braço, dê a volta completa nele.") R"(
+)" TIP("Para tirar só um pedaço da superfície (ex.: um emblema), contorne a área; para separar um membro, dê a volta inteira em torno dele.")},
+
+{"brush", "Pincel de recorte (B)", "brush", R"(
+<h1>Pincel de recorte <span class=key>B</span></h1>
+)" IMG("pincel", "A região pintada (laranja) vira uma peça separada.") R"(
+<ol>
+<li><b>Pinte</b> a parte que quer separar. Pode pintar a parte inteira ou só um <b>anel</b> em volta dela.</li>
+<li><b>Ctrl</b> apaga; <b>Ctrl+roda</b> ou <b>[ ]</b> mudam o tamanho do pincel.</li>
+<li>A malha é <b>refinada automaticamente</b> sob o pincel para a borda ficar suave.</li>
+<li>Buracos dentro da área pintada são preenchidos automaticamente.</li>
+<li><b>Cortar região pintada</b> (Enter) separa; <b>Limpar pintura</b> (Esc) recomeça.</li>
+</ol>
+)"},
+
+{"connectors", "Encaixes (J)", "connector", R"(
+<h1>Encaixes <span class=key>J</span></h1>
+<p>Encaixes são <b>pinos e furos</b> para montar as peças depois de impressas. No Fractomi eles são <b>objetos editáveis</b>:
+aparecem semitransparentes e numerados, você ajusta à vontade e só no final aplica.</p>
+)" IMG("encaixes_colocados", "Metade da frente escondida pelo olho; dois encaixes na face cortada, com as alças de mover.") R"(
+<h3>Fluxo completo (par de peças)</h3>
+<ol>
+<li><b>Corte</b> a peça (ex.: Corte por plano). As duas metades ficam no mesmo lugar.</li>
+<li>Na lista de peças, clique no <b>olho</b> da metade da frente para <b>escondê-la</b>. O clique só acerta peças visíveis.</li>
+<li>Escolha <b>Encaixes</b> (J) e <b>clique na face cortada</b>: o encaixe aparece alinhado à superfície.
+Clique de novo em outro lugar para pôr mais encaixes.</li>
+<li><b>Ajuste</b> o encaixe selecionado:
+ <ul>
+ <li><b>Na tela</b>: setas = mover, anéis = girar, quadradinhos = escalar (escolha Mover/Girar/Escalar no painel).
+ Arraste o <b>ponto</b> do encaixe para deslizá-lo sobre a superfície (ele se realinha à face).</li>
+ <li><b>Teclado</b>: )" K("G") R"( mover, )" K("R") R"( girar, )" K("S") R"( escalar; depois )" K("X") K("Y") K("Z") R"( trava o eixo
+ (Z = normal da face) e você pode digitar o valor. )" K("Enter") R"( confirma, )" K("Esc") R"( cancela.</li>
+ <li><b>Painel</b>: formato, tamanhos rápidos ⌀3/5/8/12, diâmetro, largura Y (com “seção proporcional”), quanto fica
+ <b>acima</b> e <b>abaixo</b> da face, topo do cônico, posição e rotação exatas, <b>Girar 90°</b>, <b>Virar ↕</b> e <b>Alinhar à face</b>.</li>
+ </ul></li>
+<li>No cartão <b>Aplicar</b>, modo <b>Par de peças</b>:
+ <ul>
+ <li><b>Peça do pino</b>: recebe o encaixe (união).</li>
+ <li><b>Peça encaixada</b>: recebe o furo com <b>folga</b> (padrão 0,20 mm).</li>
+ <li>Escolha nas listas, ou <b>selecione duas peças na lista de peças</b> (a 1ª vira o pino, a 2ª o furo). <b>Trocar ↔</b> inverte;
+ <b>Usar seleção</b> pega a seleção atual.</li>
+ </ul></li>
+<li>Clique em <b>Aplicar encaixes</b> (Enter). Pronto: as duas peças continuam estanques.</li>
+</ol>
+)" IMG("encaixes_par", "Cartão Aplicar no modo Par de peças: peça do pino, peça encaixada, folga e pino solto.") R"(
+<h3>Pino solto</h3>
+<p>Ligue <b>Pino solto (furo nas duas peças)</b>: as duas peças recebem furo com folga e o pino vira uma <b>peça separada</b>
+para imprimir à parte (bom para pinos fortes impressos deitados).</p>
+<h3>Modo Livre (uma peça só)</h3>
+<p>Em <b>Livre (uma peça)</b>, escolha a peça e a operação:</p>
+<ul>
+<li><b>Unir</b>: o encaixe vira parte da peça (pinos, apoios, pés).</li>
+<li><b>Furo</b>: subtrai o encaixe com a <b>folga do furo</b> (alojamentos, furos para parafuso ou ímã).</li>
+<li><b>Peça separada</b>: o encaixe vira uma nova peça.</li>
+</ul>
+)" IMG("encaixe_livre", "Modo livre: encaixe hexagonal no peito do boneco, pronto para virar furo.") R"(
+<h3>Organizar</h3>
+<p>A lista <b>Encaixes</b> mostra todos (clique para editar). <b>Duplicar</b> (Shift+D), <b>Excluir</b> (Del) e <b>Limpar</b>.
+Colocar, ajustar e aplicar podem ser desfeitos com <b>Ctrl+Z</b>.</p>
+)" TIP("Folga sugerida: <b>0,15–0,25 mm</b> em FDM e <b>0,05–0,10 mm</b> em resina. Para pinos que entram apertado, comece com 0,15 mm e teste.")},
+
+{"boolean", "Booleanas (O)", "boolean", R"(
+<h1>Booleanas <span class=key>O</span></h1>
+)" IMG("booleanas", "Escolha a peça A e as peças B; o resultado é sempre uma malha fechada.") R"(
+<ol>
+<li>Clique na peça <b>A</b> e depois <b>Shift+clique</b> nas peças <b>B</b> (ou escolha no painel).</li>
+<li>Escolha <b>Unir</b> (A ∪ B), <b>Subtrair</b> (A − B) ou <b>Interseção</b> (A ∩ B).</li>
+<li>O resultado substitui as peças e sai <b>estanque</b>. Ctrl+Z desfaz.</li>
+</ol>
+)" TIP("Para subtrair um formato pronto (ex.: um texto em 3D), importe-o, posicione com Selecionar e use Subtrair.")},
+
+{"sculpt", "Esculpir (K)", "sculpt", R"(
+<h1>Esculpir <span class=key>K</span></h1>
+)" IMG("esculpir", "Pincel de escultura sobre a peça; a malha ganha detalhe onde você esculpe.") R"(
+<p><b>Arraste</b> sobre a peça para esculpir. A malha é refinada automaticamente onde o pincel passa.</p>
+<table class=grid>
+<tr><th>Tecla</th><th>Pincel</th><th>O que faz</th></tr>
+<tr><td>)" K("1") R"(</td><td>Desenhar</td><td>Levanta a superfície ao longo do traço (Ctrl cava)</td></tr>
+<tr><td>)" K("2") R"(</td><td>Inflar</td><td>Incha na direção das normais (Ctrl murcha)</td></tr>
+<tr><td>)" K("3") R"(</td><td>Suavizar</td><td>Alisa irregularidades</td></tr>
+<tr><td>)" K("4") R"(</td><td>Achatar</td><td>Nivela a região num plano médio</td></tr>
+<tr><td>)" K("5") R"(</td><td>Puxar</td><td>Arrasta a região inteira junto com o mouse</td></tr>
+<tr><td>)" K("6") R"(</td><td>Beliscar</td><td>Afina e marca vincos</td></tr>
+</table>
+<ul>
+<li><b>Ctrl</b> inverte o efeito, <b>Shift</b> suaviza temporariamente.</li>
+<li><b>Ctrl+roda</b> ou <b>[ ]</b> mudam o raio; <b>Shift+roda</b> muda a força.</li>
+<li><b>Simetria em X</b> espelha o traço no outro lado.</li>
+<li>Cada traço é um passo de desfazer.</li>
+</ul>
+)" TIP("A escultura funciona melhor em malhas fechadas. Se a peça for muito leve (poucos triângulos), use Malha → Subdividir antes.")},
+
+{"mesh", "Malha (M)", "subdivide", R"(
+<h1>Malha <span class=key>M</span></h1>
+)" IMG("malha", "Operações de malha nas peças selecionadas.") R"(
+<h3>Resolução</h3>
+<ul>
+<li><b>Subdividir suave</b> (×4 triângulos): arredonda a forma (estilo Loop).</li>
+<li><b>Subdividir plano</b>: mais triângulos sem mudar a forma (bom antes de esculpir).</li>
+<li><b>Alta resolução</b>: divide até nenhuma aresta passar da <b>aresta máxima</b> escolhida.</li>
+</ul>
+<h3>Forma</h3>
+<ul><li><b>Suavizar malha inteira</b> (com número de passos) e <b>Inverter normais</b>.</li></ul>
+<h3>Peças</h3>
+<ul>
+<li><b>Separar partes soltas</b>: cada pedaço desconectado vira uma peça.</li>
+<li><b>Juntar selecionadas (sem fundir)</b>: agrupa várias peças numa só, sem booleana.</li>
+</ul>
+)"},
+
+{"check", "Verificar e reparar (Q)", "check", R"(
+<h1>Verificar e reparar <span class=key>Q</span></h1>
+)" IMG("verificar", "Diagnóstico da peça: estanque, bordas abertas, volume e tamanho.") R"(
+<p>Mostra se a peça está <b>fechada (estanque)</b> — necessário para imprimir e para cortes e booleanas.</p>
+<ul>
+<li><b>Diagnóstico</b>: triângulos, vértices, bordas abertas, buracos, arestas não-manifold, faces invertidas, triângulos degenerados,
+partes soltas, volume, área e tamanho.</li>
+<li>Na vista, bordas abertas aparecem em <span style='color:#ff5d6c'>vermelho</span> e arestas problemáticas em
+<span style='color:#ffb04a'>laranja</span>.</li>
+<li><b>Reparar automaticamente</b> faz tudo; ou use só <b>Fechar buracos</b>, <b>Corrigir orientação</b> ou <b>Soldar vértices próximos</b>.</li>
+</ul>
+)"},
+
+{"measure", "Medir (T)", "measure", R"(
+<h1>Medir <span class=key>T</span></h1>
+)" IMG("medir", "Distância entre dois pontos e dimensões da peça.") R"(
+<ul>
+<li><b>Clique em dois pontos</b> da peça para ver a distância (e as componentes X, Y, Z).</li>
+<li><b>Dimensões</b> mostra largura × profundidade × altura da seleção (ou de tudo).</li>
+<li>Clique de novo para começar outra medida.</li>
+</ul>
+)"},
+
+{"transform", "Transformar: gizmo e G/R/S (V)", "select", R"(
+<h1>Selecionar e transformar <span class=key>V</span></h1>
+)" IMG("selecao", "Peça selecionada com o gizmo de mover/girar/escalar.") R"(
+<h3>Selecionar</h3>
+<ul>
+<li><b>Clique</b> numa peça; <b>Shift+clique</b> soma à seleção. <b>A</b> seleciona tudo, <b>Alt+A</b> limpa.</li>
+<li><b>H</b> esconde a seleção, <b>Alt+H</b> mostra tudo. <b>Shift+D</b> duplica, <b>Del</b> ou <b>X</b> exclui.</li>
+</ul>
+<h3>Gizmo</h3>
+<p>Escolha <b>Mover</b>, <b>Girar</b> ou <b>Escalar</b> no painel. Setas movem num eixo, quadrados movem num plano, anéis giram,
+cubinhos escalam. O <b>snap</b> (Encaixe ao arrastar) arredonda para o passo escolhido — <b>Ctrl</b> inverte o snap na hora.</p>
+<h3>Estilo Blender: G / R / S</h3>
+<ol>
+<li>Com a peça selecionada, aperte )" K("G") R"( (mover), )" K("R") R"( (girar) ou )" K("S") R"( (escalar).</li>
+<li>Mova o mouse; )" K("X") K("Y") K("Z") R"( travam o eixo.</li>
+<li>Digite um número (ex.: <b>G Z 10</b> sobe 10 mm; <b>R X 90</b> gira 90°; <b>S 2</b> dobra o tamanho).</li>
+<li>)" K("Enter") R"( ou clique confirma; )" K("Esc") R"( cancela.</li>
+</ol>
+<h3>Valores exatos e ações rápidas</h3>
+<p><b>Posição e tamanho</b> (com <b>Manter proporção</b>), <b>Girar com precisão</b> e as ações <b>Na mesa</b> (apoia em Z = 0),
+<b>Centralizar</b> (X = 0, Y = 0) e <b>Espelhar X/Y/Z</b>.</p>
+)"},
+
+{"parts", "Peças e camadas", "layers", R"(
+<h1>Peças e camadas</h1>
+<p>A lista <b>Peças</b> (embaixo, à direita) mostra cada peça com cor, número de triângulos e se está <b>estanque</b>.</p>
+<ul>
+<li><b>Clique</b> seleciona; <b>Ctrl/Shift+clique</b> seleciona várias. Duplo clique <b>renomeia</b>.</li>
+<li>O <b>olho</b> esconde/mostra a peça. Peças escondidas não recebem cliques na vista — é assim que se alcança a face de corte
+para pôr encaixes.</li>
+<li>Botões do topo da lista: mostrar tudo, duplicar e excluir.</li>
+<li><b>Botão direito</b> numa peça: Enquadrar, Renomear, <b>Isolar</b> (esconde as outras), Mostrar todas, Verificar/reparar,
+Exportar seleção e Excluir.</li>
+</ul>
+)"},
+
+{"export", "Exportar e alta resolução", "export", R"(
+<h1>Exportar e alta resolução</h1>
+)" IMG("exportar", "Janela Exportar: formato, o que exportar e resolução.") R"(
+<ol>
+<li><b>Exportar</b> (Ctrl+E).</li>
+<li><b>Formato</b>: STL binário (recomendado para fatiadores), STL ASCII, OBJ, PLY binário, <b>3MF</b> (mm, várias peças num arquivo)
+ou GLB.</li>
+<li><b>O que exportar</b>: peças visíveis ou só as selecionadas; opção <b>Um arquivo por peça</b>.</li>
+<li><b>Resolução</b>:
+ <ul>
+ <li><b>Original</b>: exatamente a malha atual.</li>
+ <li><b>Alta resolução</b>: divide até a <b>aresta máxima</b> (forma idêntica, mais triângulos).</li>
+ <li><b>Suavizada</b>: subdivisão suave com o número de <b>subdivisões</b> escolhido (cuidado: ×4 por nível).</li>
+ </ul>
+ A janela mostra quantos triângulos o arquivo terá.</li>
+</ol>
+)" TIP("Para impressão em resina com superfícies curvas, “Suavizada” com 1 nível costuma bastar. Para FDM, “Original” quase sempre é suficiente.")},
+
+{"prefs", "Preferências e efeitos", "settings", R"(
+<h1>Preferências e efeitos</h1>
+<p>Abra pelo ⚙️ na barra superior. Tudo é salvo automaticamente.</p>
+<h3>Aparência</h3>
+<ul>
+<li><b>Efeitos neon e animações</b>: gradientes azul→violeta, brilho na ferramenta ativa, linha animada no topo,
+coração pulsando. Desligue em computadores mais fracos: sem efeitos, <b>nenhum temporizador de animação fica rodando</b>.</li>
+<li><b>Reduzir animações</b>: mantém as cores e brilhos, mas tudo fica parado (bom para quem se incomoda com movimento).</li>
+<li><b>Fundo gradiente neon na vista</b>: brilho suave azul/violeta nos cantos da vista 3D.</li>
+</ul>
+<h3>Vista</h3>
+<ul>
+<li><b>Inércia ao girar</b>, <b>Girar em torno do ponto sob o cursor</b>, <b>Mostrar grade</b> e o estilo de <b>Navegação</b>.</li>
+<li>Botões para alternar <b>perspectiva/ortográfica</b> e ver as <b>informações do OpenGL</b> (útil para suporte).</li>
+</ul>
+)"},
+
+{"shortcuts", "Atalhos completos", "help", R"(
+<h1>Atalhos completos</h1>
+<h3>Ferramentas</h3>
+<table class=grid>
+<tr><td>)" K("V") R"(</td><td>Selecionar e mover</td><td>)" K("P") R"(</td><td>Corte por plano</td></tr>
+<tr><td>)" K("C") R"(</td><td>Corte circular / furo</td><td>)" K("L") R"(</td><td>Contorno na superfície</td></tr>
+<tr><td>)" K("B") R"(</td><td>Pincel de recorte</td><td>)" K("J") R"(</td><td>Encaixes</td></tr>
+<tr><td>)" K("O") R"(</td><td>Booleanas</td><td>)" K("K") R"(</td><td>Esculpir</td></tr>
+<tr><td>)" K("M") R"(</td><td>Malha</td><td>)" K("Q") R"(</td><td>Verificar e reparar</td></tr>
+<tr><td>)" K("T") R"(</td><td>Medir</td><td>)" K("Esc") R"(</td><td>Voltar a Selecionar / cancelar</td></tr>
+</table>
+<h3>Arquivo e edição</h3>
+<table class=grid>
+<tr><td>)" K("Ctrl+O") R"(</td><td>Abrir</td><td>)" K("Ctrl+E") R"(</td><td>Exportar</td></tr>
+<tr><td>)" K("Ctrl+Z") R"(</td><td>Desfazer</td><td>)" K("Ctrl+Shift+Z") R"( / )" K("Ctrl+Y") R"(</td><td>Refazer</td></tr>
+<tr><td>)" K("F1") R"(</td><td>Esta ajuda</td><td>)" K("Enter") R"(</td><td>Aplicar a ferramenta (cortar, recortar, aplicar)</td></tr>
+</table>
+<h3>Seleção e transformação</h3>
+<table class=grid>
+<tr><td>)" K("G") R"( / )" K("R") R"( / )" K("S") R"(</td><td>Mover / girar / escalar</td><td>)" K("X") K("Y") K("Z") R"(</td><td>Travar eixo (durante G/R/S)</td></tr>
+<tr><td>)" K("A") R"(</td><td>Selecionar tudo</td><td>)" K("Alt+A") R"(</td><td>Limpar seleção</td></tr>
+<tr><td>)" K("H") R"(</td><td>Esconder seleção</td><td>)" K("Alt+H") R"(</td><td>Mostrar tudo</td></tr>
+<tr><td>)" K("Shift+D") R"(</td><td>Duplicar</td><td>)" K("Del") R"( / )" K("X") R"(</td><td>Excluir</td></tr>
+<tr><td>)" K("Shift") R"( + clique</td><td>Somar à seleção</td><td>)" K("Ctrl") R"( (arrastando)</td><td>Inverter o snap</td></tr>
+</table>
+<h3>Vista</h3>
+<table class=grid>
+<tr><td>)" K("F") R"(</td><td>Enquadrar seleção</td><td>)" K("Home") R"(</td><td>Ver tudo</td></tr>
+<tr><td>)" K("1") R"( )" K("3") R"( )" K("7") R"(</td><td>Frente, direita, topo (Ctrl inverte)</td><td>)" K("0") R"( / )" K("5") R"(</td><td>Vista 3/4 / perspectiva-ortográfica</td></tr>
+</table>
+<h3>Pincéis (Pincel de recorte e Esculpir)</h3>
+<table class=grid>
+<tr><td>)" K("Ctrl+roda") R"( / )" K("[ ]") R"(</td><td>Tamanho do pincel</td><td>)" K("Shift+roda") R"(</td><td>Força (Esculpir)</td></tr>
+<tr><td>)" K("Ctrl") R"(</td><td>Apagar / inverter</td><td>)" K("1") R"(–)" K("6") R"(</td><td>Trocar pincel de escultura</td></tr>
+</table>
+<h3>Encaixes</h3>
+<table class=grid>
+<tr><td>Clique na face</td><td>Novo encaixe</td><td>)" K("G") R"( )" K("R") R"( )" K("S") R"(</td><td>Mover / girar / escalar o encaixe</td></tr>
+<tr><td>)" K("Shift+D") R"(</td><td>Duplicar encaixe</td><td>)" K("Del") R"(</td><td>Excluir encaixe</td></tr>
+<tr><td>)" K("Enter") R"(</td><td>Aplicar encaixes</td><td>)" K("Esc") R"(</td><td>Cancelar edição</td></tr>
+</table>
+<h3>Contorno</h3>
+<table class=grid>
+<tr><td>Clique no 1º ponto / )" K("Enter") R"(</td><td>Fechar / cortar</td><td>Botão direito num ponto</td><td>Apagar ponto</td></tr>
+</table>
+)"},
+
+{"print", "Dicas para impressão 3D", "target", R"(
+<h1>Dicas para impressão 3D</h1>
+<h3>Folgas recomendadas</h3>
+<table class=grid>
+<tr><th>Tipo de ajuste</th><th>FDM (0,4 mm)</th><th>Resina</th></tr>
+<tr><td>Apertado (pressão)</td><td>0,10–0,15 mm</td><td>0,03–0,05 mm</td></tr>
+<tr><td>Justo (padrão)</td><td>0,20 mm</td><td>0,05–0,10 mm</td></tr>
+<tr><td>Folgado (gira/desliza)</td><td>0,30–0,40 mm</td><td>0,15 mm</td></tr>
+</table>
+<p>A folga do Fractomi é aplicada <b>em cada lado</b> do furo. Imprima um teste pequeno (um pino e um furo) antes da peça grande.</p>
+<h3>Orientação</h3>
+<ul>
+<li>Imprima a <b>face cortada para baixo</b>, apoiada na mesa: fica plana, sem suportes e com encaixe preciso.</li>
+<li>Pinos <b>em pé</b> são fracos na base (camadas); para pinos longos use <b>Pino solto</b> e imprima o pino <b>deitado</b>.</li>
+<li>Formatos <b>quadrado</b> e <b>hexagonal</b> não giram — bons para alinhar peças. Cilindros permitem girar; o <b>cônico</b>
+centraliza sozinho e entra mais fácil.</li>
+</ul>
+<h3>Tamanho e corte</h3>
+<ul>
+<li>Corte para caber na mesa com folga de 5–10 mm nas bordas.</li>
+<li>Escolha cortes em regiões <b>planas ou escondidas</b> (debaixo de roupas, juntas, linhas naturais do modelo); o corte curvo ajuda.</li>
+<li>Deixe pelo menos <b>1,5–2 mm de parede</b> em volta do furo do encaixe.</li>
+<li>Use <b>Verificar e reparar</b> no final: peças estanques fatiam sem surpresas.</li>
+</ul>
+)"},
+
+{"trouble", "Solução de problemas", "repair", R"(
+<h1>Solução de problemas</h1>
+<table class=grid>
+<tr><th>Problema</th><th>O que fazer</th></tr>
+<tr><td>“O plano não atravessa a peça”</td><td>Clique na peça para levar o plano até ela, ou aumente o tamanho do retângulo.</td></tr>
+<tr><td>Não consigo clicar na face de corte para pôr encaixe</td><td>Esconda a outra metade com o <b>olho</b> na lista de peças: o clique só acerta peças visíveis.</td></tr>
+<tr><td>O corte/booleana falhou ou a peça ficou com buracos</td><td>A malha original não era estanque. Use <b>Verificar e reparar → Reparar automaticamente</b> e tente de novo.</td></tr>
+<tr><td>Faces vermelhas na vista</td><td>É o lado de dentro da malha: buraco ou normais invertidas. Repare a peça.</td></tr>
+<tr><td>Modelo minúsculo ou gigante</td><td>Estava em outra unidade. Selecione e use <b>S 1000 Enter</b> (metros) ou <b>S 25.4 Enter</b> (polegadas).</td></tr>
+<tr><td>Programa lento</td><td>Desligue <b>Efeitos neon e animações</b> em Preferências; reduza triângulos (não use Alta resolução antes da hora).</td></tr>
+<tr><td>“OpenGL 3.3 indisponível”</td><td>Atualize o driver de vídeo. Em máquinas virtuais, ative a aceleração 3D.</td></tr>
+<tr><td>Escultura não faz nada</td><td>Clique sobre a peça (não no vazio) e verifique a força (Shift+roda).</td></tr>
+<tr><td>Não sei como desfazer</td><td><b>Ctrl+Z</b> desfaz qualquer passo; passe o mouse no botão desfazer para ver qual será.</td></tr>
+</table>
+)"},
+
+{"about", "Sobre", "heart", R"(
+<h1>Sobre o Fractomi</h1>
+<p><b>Fractomi )" FRACTOMI_VERSION R"(</b> — corte, encaixes e preparo de modelos 3D para impressão.</p>
+<p><b>Desenvolvido por: CleitinhoDEV</b></p>
+<ul>
+<li>Site: <a href='https://www.bugzinho.com/'>www.bugzinho.com</a></li>
+<li>Apoie o projeto: <a href='https://www.bugzinho.com/donate'>www.bugzinho.com/donate</a></li>
+<li>Código-fonte: <a href='https://github.com/cleitinhodev/fractomi'>github.com/cleitinhodev/fractomi</a></li>
+</ul>
+<h3>Créditos</h3>
+<ul>
+<li><b>Qt 6</b> (LGPL v3) — interface gráfica.</li>
+<li><b>Manifold</b> (Apache 2.0) — booleanas robustas.</li>
+<li><b>GLM</b> (MIT) — matemática 3D. <b>miniz</b> (MIT) — 3MF/ZIP. <b>ufbx</b> (MIT) — leitura de FBX.</li>
+</ul>
+<p>As licenças completas acompanham o programa na pasta <b>LICENSES</b>.</p>
+)"},
+  };
+  return S;
+}

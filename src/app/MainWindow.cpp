@@ -32,6 +32,8 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include "Help.h"
+#include "Neon.h"
 #include "Theme.h"
 #include "Tools.h"
 #include "Viewport.h"
@@ -117,7 +119,7 @@ static QList<MouseHint> navHints(NavPreset p) {
 // ------------------------------------------------------------------ construção
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   setWindowTitle("Fractomi " FRACTOMI_VERSION " — corte e preparo de modelos para impressão 3D");
-  setWindowIcon(QIcon(theme::pixmap("logo", theme::accent, 64)));
+  setWindowIcon(theme::appIcon());
   setAcceptDrops(true);
   resize(1480, 920);
   doc_ = new Document(this);
@@ -132,6 +134,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   v->setContentsMargins(0, 0, 0, 0);
   v->setSpacing(0);
   v->addWidget(buildTopBar());
+  v->addWidget(new neon::Line);  // linha neon animada sob a barra superior
   auto* mid = new QHBoxLayout;
   mid->setSpacing(0);
   mid->addWidget(buildLeftBar());
@@ -200,12 +203,11 @@ QWidget* MainWindow::buildTopBar() {
   h->setContentsMargins(14, 6, 12, 6);
   h->setSpacing(6);
   auto* logo = new QLabel;
-  logo->setPixmap(theme::pixmap("logo", theme::accent, 26));
+  logo->setPixmap(theme::appIcon().pixmap(30, 30));
+  logo->setToolTip(QString("Fractomi %1").arg(FRACTOMI_VERSION));
   h->addWidget(logo);
-  auto* name = new QLabel("Fractomi");
-  name->setTextFormat(Qt::RichText);
+  auto* name = new neon::Title("Fractomi");
   name->setObjectName("title");
-  name->setStyleSheet("font-size:16px;font-weight:700;");
   h->addWidget(name);
   h->addSpacing(14);
   auto tb = [&](const QString& text, const QString& icon, const QString& tip, std::function<void()> fn) {
@@ -257,29 +259,11 @@ QWidget* MainWindow::buildTopBar() {
     saveSettings();
   });
   h->addWidget(navCombo_);
-  auto* set = new QToolButton;
-  set->setIcon(theme::icon("settings", theme::text, 18));
-  set->setToolTip("Preferências da vista");
-  set->setPopupMode(QToolButton::InstantPopup);
-  set->setStyleSheet("QToolButton::menu-indicator{image:none;}");
-  auto* m = new QMenu(set);
-  auto* aIn = m->addAction("Inércia ao girar");
-  aIn->setCheckable(true);
-  aIn->setChecked(true);
-  connect(aIn, &QAction::toggled, this, [this](bool b) { vp_->inertia = b; saveSettings(); });
-  auto* aPiv = m->addAction("Girar em torno do ponto sob o cursor");
-  aPiv->setCheckable(true);
-  aPiv->setChecked(true);
-  connect(aPiv, &QAction::toggled, this, [this](bool b) { vp_->orbitAroundCursor = b; saveSettings(); });
-  auto* aGrid = m->addAction("Mostrar grade");
-  aGrid->setCheckable(true);
-  aGrid->setChecked(true);
-  connect(aGrid, &QAction::toggled, this, [this](bool b) { vp_->showGrid = b; vp_->update(); });
-  m->addSeparator();
-  m->addAction("Perspectiva / ortográfica (5)", this, [this] { vp_->toggleOrtho(); });
-  m->addAction("Informações do OpenGL", this, [this] { QMessageBox::information(this, "OpenGL", vp_->glInfo()); });
-  set->setMenu(m);
-  h->addWidget(set);
+  auto* heart = new neon::Heart;
+  heart->setObjectName("heart");
+  connect(heart, &QToolButton::clicked, this, [this] { showAbout(); });
+  h->addWidget(heart);
+  tb("", "settings", "Preferências: aparência, efeitos neon e vista", [this] { showPrefs(); });
   tb("", "help", "Ajuda e atalhos (F1)", [this] { showHelp(); });
   return bar;
 }
@@ -339,6 +323,25 @@ QWidget* MainWindow::buildLeftBar() {
   help->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   connect(help, &QToolButton::clicked, this, [this] { showHelp(); });
   v->addWidget(help);
+  // brilho neon: ferramenta ativa (pulsa) e botão sob o mouse (aparece suave)
+  hoverHalo_ = new neon::Halo(bar, false, 0.55);
+  toolHalo_ = new neon::Halo(bar, true, 1.0);
+  struct HoverWatch : QObject {
+    neon::Halo* h;
+    QWidget* active = nullptr;
+    HoverWatch(QObject* p, neon::Halo* hh) : QObject(p), h(hh) {}
+    bool eventFilter(QObject* o, QEvent* e) override {
+      auto* w = qobject_cast<QAbstractButton*>(o);
+      if (!w) return false;
+      if (e->type() == QEvent::Enter) h->setTarget(w->isChecked() ? nullptr : w);
+      else if (e->type() == QEvent::Leave && h->target() == w) h->setTarget(nullptr);
+      else if (e->type() == QEvent::MouseButtonRelease) h->setTarget(nullptr);
+      return false;
+    }
+  };
+  auto* hw = new HoverWatch(bar, hoverHalo_);
+  for (auto& [k, b] : toolBtns_) b->installEventFilter(hw);
+  help->installEventFilter(hw);
   return bar;
 }
 
@@ -469,10 +472,7 @@ QWidget* MainWindow::buildStatusBar() {
   statusMsg_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   statusMsg_->setMinimumWidth(0);
   h->addWidget(statusMsg_, 1);
-  progress_ = new QProgressBar;
-  progress_->setFixedWidth(140);
-  progress_->setRange(0, 0);
-  progress_->setTextVisible(false);
+  progress_ = new neon::Progress;
   progress_->hide();
   h->addWidget(progress_);
   statusStats_ = new QLabel;
@@ -496,7 +496,10 @@ void MainWindow::setTool(const QString& key) {
     disconnect(tool_, &Tool::hintsChanged, this, nullptr);
   }
   tool_ = t;
-  if (toolBtns_.count(key)) toolBtns_[key]->setChecked(true);
+  if (toolBtns_.count(key)) {
+    toolBtns_[key]->setChecked(true);
+    if (toolHalo_) toolHalo_->setTarget(toolBtns_[key]);
+  }
   panelStack_->setCurrentWidget(t->panel());
   panelTitle_->setText(t->title());
   panelIcon_->setPixmap(theme::pixmap(t->iconName(), theme::accent, 20));
@@ -907,6 +910,9 @@ void MainWindow::loadSettings() {
   vp_->preset = NavPreset(navCombo_->currentIndex());
   vp_->inertia = s.value("inertia", true).toBool();
   vp_->orbitAroundCursor = s.value("orbitCursor", true).toBool();
+  vp_->showGrid = s.value("view/grid", true).toBool();
+  vp_->neonBackground = s.value("view/neonBg", true).toBool();
+  setEffects(s.value("fx/enabled", true).toBool(), s.value("fx/reduced", false).toBool());
 }
 void MainWindow::saveSettings() {
   QSettings s;
@@ -914,62 +920,50 @@ void MainWindow::saveSettings() {
   s.setValue("nav", navCombo_->currentIndex());
   s.setValue("inertia", vp_->inertia);
   s.setValue("orbitCursor", vp_->orbitAroundCursor);
+  s.setValue("view/grid", vp_->showGrid);
+  s.setValue("view/neonBg", vp_->neonBackground);
+  s.setValue("fx/enabled", neon::Fx::I().enabled());
+  s.setValue("fx/reduced", neon::Fx::I().reduced());
 }
 
-void MainWindow::showHelp() {
-  QDialog d(this);
-  d.setWindowTitle("Ajuda — Fractomi");
-  d.resize(760, 640);
-  auto* v = new QVBoxLayout(&d);
-  auto* tb = new QTextBrowser;
-  tb->setOpenExternalLinks(false);
-  tb->setHtml(R"(
-<style>
-h2{color:#e6e8ee;margin:6px 0 4px 0} h3{color:#8fb0ff;margin:14px 0 4px 0}
-td{padding:3px 12px 3px 0;color:#c3c9d4} .k{color:#fff;background:#2a2f3a;border-radius:4px;padding:1px 6px}
-p,li{color:#c3c9d4;line-height:140%}
-</style>
-<h2>Como usar o Fractomi</h2>
-<ol>
-<li><b>Abra</b> um modelo (STL, OBJ, PLY, 3MF, GLB/GLTF, FBX) ou clique em <b>Exemplo</b>. Também dá para arrastar o arquivo para a janela.</li>
-<li>Escolha uma ferramenta na barra da esquerda. O painel da direita mostra as opções e a barra de baixo mostra o que cada botão do mouse faz.</li>
-<li><b>Corte por plano (P)</b>: posicione o plano (clique na peça), ajuste ângulo, tamanho e curvatura, e pressione <b>Enter</b>.</li>
-<li><b>Contorno (L)</b> e <b>Pincel (B)</b>: desenhe/pinte sobre a superfície. O corte só acontece com o contorno <b>fechado</b>, e as duas peças ganham a mesma tampa (fecham perfeitamente).</li>
-<li><b>Encaixes (J)</b>: esconda com o olho a peça da frente e clique em qualquer face visível; o encaixe (cilindro, quadrado, hexágono, cônico ou esfera) aparece alinhado. Ajuste com as alças, G/R/S ou no painel. Aplicar: <i>Par de peças</i> (pino numa, furo com folga na outra; ou pino solto) ou <i>Livre</i> (unir, furar ou virar peça separada).</li>
-<li><b>Verificar (Q)</b> mostra se a peça está estanque; <b>Exportar (Ctrl+E)</b> salva em STL/3MF/OBJ/PLY/GLB, com opção de alta resolução.</li>
-</ol>
-<h3>Navegação (padrão Fractomi)</h3>
-<table>
-<tr><td><span class=k>Botão direito</span> arrastar</td><td>Girar em torno do ponto sob o cursor</td></tr>
-<tr><td><span class=k>Botão do meio</span> arrastar</td><td>Mover a vista</td></tr>
-<tr><td><span class=k>Roda</span></td><td>Zoom em direção ao cursor</td></tr>
-<tr><td><span class=k>Alt</span> + botão esquerdo</td><td>Girar (sem mouse de 3 botões)</td></tr>
-<tr><td><span class=k>F</span> / <span class=k>Home</span></td><td>Enquadrar seleção / ver tudo</td></tr>
-<tr><td><span class=k>1</span> <span class=k>3</span> <span class=k>7</span> (Ctrl inverte) · <span class=k>5</span></td><td>Frente, direita, topo · perspectiva/ortográfica</td></tr>
-<tr><td>Cubo no canto</td><td>Clique numa face, aresta ou canto para mudar a vista</td></tr>
-</table>
-<p>Prefere outro programa? Troque em <b>Navegação</b> no topo: Blender (meio gira, Shift+meio move), Maya (Alt+botões) ou ZBrush (arrastar no vazio gira).</p>
-<h3>Atalhos</h3>
-<table>
-<tr><td><span class=k>V</span> Selecionar</td><td><span class=k>P</span> Plano</td><td><span class=k>C</span> Circular</td><td><span class=k>L</span> Contorno</td></tr>
-<tr><td><span class=k>B</span> Pincel</td><td><span class=k>J</span> Encaixes</td><td><span class=k>O</span> Booleanas</td><td><span class=k>K</span> Esculpir</td></tr>
-<tr><td><span class=k>M</span> Malha</td><td><span class=k>Q</span> Verificar</td><td><span class=k>T</span> Medir</td><td><span class=k>Esc</span> volta a Selecionar</td></tr>
-<tr><td><span class=k>G R S</span> mover/girar/escalar</td><td><span class=k>X Y Z</span> trava eixo</td><td><span class=k>Shift+D</span> duplicar</td><td><span class=k>Del</span> excluir</td></tr>
-<tr><td><span class=k>Ctrl+Z</span> desfazer</td><td><span class=k>Ctrl+Shift+Z</span> refazer</td><td><span class=k>Ctrl+O</span> abrir</td><td><span class=k>Ctrl+E</span> exportar</td></tr>
-</table>
-<h3>Dicas</h3>
-<ul>
-<li>Faces avermelhadas indicam o lado de dentro da malha (buracos ou normais invertidas).</li>
-<li>Para separar um braço com o contorno, dê a volta completa no braço. Para tirar um pedaço da superfície, contorne a área.</li>
-<li>Folga de encaixe: 0,15–0,25 mm em FDM, 0,05–0,1 mm em resina.</li>
-<li>Toda operação pesada roda em segundo plano: a vista continua navegável.</li>
-</ul>)");
-  v->addWidget(tb);
-  auto* close = makeButton("Fechar", "", "primary");
-  connect(close, &QPushButton::clicked, &d, &QDialog::accept);
-  auto* h = new QHBoxLayout;
-  h->addStretch();
-  h->addWidget(close);
-  v->addLayout(h);
+void MainWindow::setEffects(bool enabled, bool reduced) {
+  bool restyle = enabled != neon::Fx::I().enabled() || qApp->property("fxStyled").isNull();
+  neon::Fx::I().setEnabled(enabled);
+  neon::Fx::I().setReduced(reduced);
+  if (restyle) {
+    qApp->setStyleSheet(theme::styleSheet(enabled));
+    qApp->setProperty("fxStyled", true);
+  }
+  if (toolHalo_) toolHalo_->setVisible(enabled);
+  if (hoverHalo_) hoverHalo_->setVisible(enabled);
+  update();
+  saveSettings();
+}
+void MainWindow::setNeonBackground(bool on) {
+  vp_->neonBackground = on;
+  vp_->update();
+  saveSettings();
+}
+void MainWindow::showPrefs() {
+  PrefsDialog d(this);
   d.exec();
+}
+void MainWindow::showAbout() {
+  AboutDialog d(this);
+  d.exec();
+}
+
+void MainWindow::showHelp(const QString& section) {
+  if (!help_) help_ = new HelpWindow(this);
+  if (!section.isEmpty()) help_->showSection(section);
+  else if (tool_) {  // abre na seção da ferramenta ativa
+    static const std::map<QString, QString> M = {{"plane", "plane"}, {"circle", "circle"}, {"contour", "contour"}, {"brush", "brush"},
+                                                 {"connector", "connectors"}, {"boolean", "boolean"}, {"sculpt", "sculpt"},
+                                                 {"mesh", "mesh"}, {"check", "check"}, {"measure", "measure"}};
+    auto it = M.find(tool_->key());
+    if (it != M.end() && !help_->isVisible()) help_->showSection(it->second);
+  }
+  help_->show();
+  help_->raise();
+  help_->activateWindow();
 }

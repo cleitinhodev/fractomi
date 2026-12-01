@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Fractomi
+GenericName=Corte de modelos 3D
+GenericName[en]=3D model cutter
+Comment=Corte, encaixes e preparo de modelos 3D para impressão
+Comment[en]=Cut, add connectors and prepare 3D models for printing
+Exec=Fractomi %F
+Icon=fractomi
+Terminal=false
+Categories=Graphics;3DGraphics;Engineering;
+MimeType=model/stl;model/obj;model/3mf;model/gltf-binary;model/gltf+json;application/sla;
+Keywords=3D;STL;impressão;print;corte;cut;
+StartupWMClass=Fractomi

@@ -60,12 +60,18 @@ static const char* kQuadVS = R"(#version 330 core
 layout(location=0) in vec2 aP; out vec2 vUV;
 void main(){ vUV = aP * 0.5 + 0.5; gl_Position = vec4(aP, 0.0, 1.0); })";
 static const char* kBgFS = R"(#version 330 core
-in vec2 vUV; out vec4 frag;
+in vec2 vUV; uniform float uNeon; out vec4 frag;
 void main(){
   vec3 top = vec3(0.105, 0.115, 0.14), bot = vec3(0.055, 0.06, 0.07);
   vec2 c = vUV - vec2(0.5, 0.62);
   float vig = 1.0 - dot(c, c) * 0.55;
-  frag = vec4(mix(bot, top, smoothstep(0.0, 1.0, vUV.y)) * vig, 1.0);
+  vec3 col = mix(bot, top, smoothstep(0.0, 1.0, vUV.y)) * vig;
+  if (uNeon > 0.0) {  // brilho azul no alto à esquerda, violeta embaixo à direita (cores do ícone)
+    vec2 a = vUV - vec2(0.08, 0.95), b = vUV - vec2(0.95, 0.04);
+    col += vec3(0.165, 0.42, 1.0) * 0.085 * exp(-dot(a, a) * 3.2) * uNeon;
+    col += vec3(0.69, 0.30, 1.0) * 0.075 * exp(-dot(b, b) * 3.2) * uNeon;
+  }
+  frag = vec4(col, 1.0);
 })";
 static const char* kGridVS = R"(#version 330 core
 layout(location=0) in vec2 aP; uniform mat4 uVP; uniform vec3 uC; uniform float uExt; out vec3 vWP;
@@ -301,6 +307,7 @@ void Renderer::drawBackground() {
   glDisable(GL_DEPTH_TEST);
   glDepthMask(GL_FALSE);
   bgP_->bind();
+  bgP_->setUniformValue("uNeon", neonBg ? 1.0f : 0.0f);
   drawQuad();
   glDepthMask(GL_TRUE);
 }

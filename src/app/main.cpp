@@ -8,6 +8,10 @@
 #include "Theme.h"
 
 #include <QSettings>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <shobjidl.h>
+#endif
 
 // preferências da versão anterior (Recorte3D) passam para o Fractomi na 1ª execução
 static void migrateOldSettings() {
@@ -19,6 +23,9 @@ static void migrateOldSettings() {
 }
 
 int main(int argc, char** argv) {
+#ifdef Q_OS_WIN
+  SetCurrentProcessExplicitAppUserModelID(L"CleitinhoDEV.Fractomi");  // agrupa e mostra o ícone certo na barra de tarefas
+#endif
   QSurfaceFormat fmt;
   fmt.setRenderableType(QSurfaceFormat::OpenGL);
   fmt.setVersion(3, 3);
@@ -33,7 +40,7 @@ int main(int argc, char** argv) {
   QLocale::setDefault(QLocale(QLocale::Portuguese, QLocale::Brazil));
   QApplication::setApplicationName("Fractomi");
   QApplication::setOrganizationName("Fractomi");
-  QApplication::setApplicationDisplayName("Fractomi");
+  QGuiApplication::setDesktopFileName("fractomi");  // Linux: liga a janela ao fractomi.desktop (ícone)
   QApplication::setApplicationVersion(FRACTOMI_VERSION);
   migrateOldSettings();
   app.setStyle(QStyleFactory::create("Fusion"));
@@ -58,7 +65,7 @@ int main(int argc, char** argv) {
   f.setPointSizeF(9.5);
 #endif
   app.setFont(f);
-  app.setStyleSheet(theme::styleSheet());
+  app.setWindowIcon(theme::appIcon());  // barra de tarefas e janelas
 
   QString autodir;
   QStringList files;

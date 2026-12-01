@@ -1,0 +1,19 @@
+<RCC><qresource prefix="/help">
+  <file alias="interface.png">help/interface.png</file>
+  <file alias="plano.png">help/plano.png</file>
+  <file alias="plano_curvo.png">help/plano_curvo.png</file>
+  <file alias="circular.png">help/circular.png</file>
+  <file alias="contorno.png">help/contorno.png</file>
+  <file alias="contorno_braco.png">help/contorno_braco.png</file>
+  <file alias="pincel.png">help/pincel.png</file>
+  <file alias="encaixes_colocados.png">help/encaixes_colocados.png</file>
+  <file alias="encaixes_par.png">help/encaixes_par.png</file>
+  <file alias="encaixe_livre.png">help/encaixe_livre.png</file>
+  <file alias="booleanas.png">help/booleanas.png</file>
+  <file alias="esculpir.png">help/esculpir.png</file>
+  <file alias="malha.png">help/malha.png</file>
+  <file alias="verificar.png">help/verificar.png</file>
+  <file alias="medir.png">help/medir.png</file>
+  <file alias="selecao.png">help/selecao.png</file>
+  <file alias="exportar.png">help/exportar.png</file>
+</qresource></RCC>

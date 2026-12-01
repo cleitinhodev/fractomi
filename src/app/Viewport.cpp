@@ -205,6 +205,7 @@ void Viewport::paintGL() {
   AABB all = doc->bounds();
   cam.sceneRadius = std::max(all.valid() ? all.diag() * 0.5f : 100.0f, 50.0f);
   R.beginFrame(cam, defaultFramebufferObject());
+  R.neonBg = neonBackground;
   R.drawBackground();
   float gridExt = std::max({cam.dist * 8.0f, cam.sceneRadius * 6.0f, 400.0f});
   if (showGrid && shade == ShadeMode::XRay) R.drawGrid(gridExt);

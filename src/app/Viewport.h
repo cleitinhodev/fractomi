@@ -27,6 +27,7 @@ class Viewport : public QOpenGLWidget {
   bool orbitAroundCursor = true;
   ShadeMode shade = ShadeMode::Solid;
   bool showGrid = true;
+  bool neonBackground = true;
 
   void setTool(Tool* t);
   Tool* tool() const { return tool_; }

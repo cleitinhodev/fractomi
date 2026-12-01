@@ -54,6 +54,12 @@ static const QHash<QString, QString>& paths() {
       {"wire", R"(<path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10M3 17l9-5M21 17l-9-5"/>)"},
       {"solid", R"(<path d="M12 2 3 7v10l9 5 9-5V7z" fill="currentColor" fill-opacity="0.35"/><path d="M3 7l9 5 9-5M12 12v10"/>)"},
       {"xray", R"(<path d="M12 2 3 7v10l9 5 9-5V7z" stroke-dasharray="2 2"/><path d="M3 7l9 5 9-5M12 12v10" stroke-opacity="0.5"/>)"},
+      {"heart", R"(<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>)"},
+      {"search", R"(<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>)"},
+      {"globe", R"(<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>)"},
+      {"gift", R"(<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>)"},
+      {"github", R"(<path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/>)"},
+      {"sparkles", R"(<path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0L14.06 8.5A2 2 0 0 0 15.5 9.94l6.14 1.58a.5.5 0 0 1 0 .96L15.5 14.06a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/>)"},
       {"target", R"(<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>)"},
       {"point", R"(<circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="9" stroke-opacity="0.4"/>)"},
   };
@@ -97,8 +103,8 @@ QColor partColor(int i) {
   return QColor(C[((i % 10) + 10) % 10]);
 }
 
-QString styleSheet() {
-  return QString(R"(
+QString styleSheet(bool neon) {
+  QString base = QString(R"(
 * { font-family: "Segoe UI", "Inter", "Noto Sans", "DejaVu Sans", sans-serif; font-size: 13px; color: %1; outline: 0; }
 QMainWindow, QWidget#root { background: %2; }
 QToolTip { background: #0d0f13; color: %1; border: 1px solid %4; border-radius: 6px; padding: 6px 8px; }
@@ -118,12 +124,12 @@ QFrame#sep { background: %4; max-height: 1px; min-height: 1px; }
 QToolButton { background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 5px; }
 QToolButton:hover { background: #262b35; border-color: #303644; }
 QToolButton:pressed { background: #1e2330; }
-QToolButton:checked { background: rgba(91,140,255,0.18); border-color: rgba(91,140,255,0.55); }
+QToolButton:checked { background: rgba(74,125,255,0.18); border-color: rgba(74,125,255,0.55); }
 QToolButton:disabled { color: #4a5160; }
 QToolButton#tool { text-align: left; padding: 7px 9px; font-size: 12.5px; }
-QToolButton#tool:checked { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 rgba(91,140,255,0.30), stop:1 rgba(139,92,246,0.14)); border-color: rgba(91,140,255,0.6); }
+QToolButton#tool:checked { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 rgba(74,125,255,0.30), stop:1 rgba(176,77,255,0.14)); border-color: rgba(74,125,255,0.6); }
 QToolButton#seg { border-radius: 0; border: 1px solid %4; padding: 5px 4px; background: %6; }
-QToolButton#seg:checked { background: rgba(91,140,255,0.25); border-color: rgba(91,140,255,0.7); }
+QToolButton#seg:checked { background: rgba(74,125,255,0.25); border-color: rgba(74,125,255,0.7); }
 QToolButton#segL { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
 QToolButton#segR { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
 
@@ -131,26 +137,26 @@ QPushButton { background: %6; border: 1px solid %4; border-radius: 8px; padding:
 QPushButton:hover { background: #2a303b; border-color: #3a4252; }
 QPushButton:pressed { background: #1d2129; }
 QPushButton:disabled { color: #59606e; background: #1b1e24; }
-QPushButton#primary { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #5b8cff, stop:1 #7a6bff); border: 1px solid #6d8fff; color: white; font-weight: 600; }
-QPushButton#primary:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #6f9bff, stop:1 #8a7cff); }
+QPushButton#primary { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #4a7dff, stop:1 #7d63ff); border: 1px solid #6a8fff; color: white; font-weight: 600; }
+QPushButton#primary:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #6390ff, stop:1 #8d76ff); }
 QPushButton#primary:disabled { background: #2a3350; border-color: #33406a; color: #8892b0; }
 QPushButton#danger { color: #ff8c97; }
 QPushButton#chip { padding: 4px 10px; border-radius: 12px; font-size: 12px; }
-QPushButton#chip:checked { background: rgba(91,140,255,0.25); border-color: rgba(91,140,255,0.7); }
+QPushButton#chip:checked { background: rgba(74,125,255,0.25); border-color: rgba(74,125,255,0.7); }
 
 QLineEdit, QDoubleSpinBox, QSpinBox, QComboBox { background: #14171c; border: 1px solid %4; border-radius: 7px; padding: 4px 8px; min-height: 22px; selection-background-color: %7; }
 QLineEdit:focus, QDoubleSpinBox:focus, QSpinBox:focus, QComboBox:focus { border-color: %7; }
 QDoubleSpinBox::up-button, QDoubleSpinBox::down-button, QSpinBox::up-button, QSpinBox::down-button { width: 0; border: none; }
 QComboBox::drop-down { border: none; width: 18px; }
 QComboBox::down-arrow { image: none; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid %5; margin-right: 6px; }
-QComboBox QAbstractItemView { background: #1b1f26; border: 1px solid %4; border-radius: 8px; selection-background-color: rgba(91,140,255,0.3); padding: 4px; }
+QComboBox QAbstractItemView { background: #1b1f26; border: 1px solid %4; border-radius: 8px; selection-background-color: rgba(74,125,255,0.3); padding: 4px; }
 
 QCheckBox { spacing: 8px; }
 QCheckBox::indicator { width: 30px; height: 16px; border-radius: 8px; background: #2b303a; border: 1px solid #3a4150; }
 QCheckBox::indicator:checked { background: %7; border-color: %7; }
 
 QSlider::groove:horizontal { height: 4px; background: #2b303a; border-radius: 2px; }
-QSlider::sub-page:horizontal { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #5b8cff, stop:1 #8b5cf6); border-radius: 2px; }
+QSlider::sub-page:horizontal { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #4a7dff, stop:1 #9a5cff); border-radius: 2px; }
 QSlider::handle:horizontal { background: #e6e8ee; width: 14px; height: 14px; margin: -6px 0; border-radius: 7px; }
 QSlider::handle:horizontal:hover { background: white; }
 
@@ -165,13 +171,13 @@ QScrollBar:horizontal { height: 0; }
 QListWidget { background: transparent; border: none; }
 QListWidget::item { border-radius: 8px; padding: 2px; margin: 1px 0; }
 QListWidget::item:hover { background: #232832; }
-QListWidget::item:selected { background: rgba(91,140,255,0.20); }
+QListWidget::item:selected { background: rgba(74,125,255,0.20); }
 
 QProgressBar { background: #232830; border: none; border-radius: 3px; max-height: 6px; min-height: 6px; text-align: center; }
-QProgressBar::chunk { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #5b8cff, stop:1 #8b5cf6); border-radius: 3px; }
+QProgressBar::chunk { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #4a7dff, stop:1 #9a5cff); border-radius: 3px; }
 QMenu { background: #1b1f26; border: 1px solid %4; border-radius: 10px; padding: 6px; }
 QMenu::item { padding: 6px 22px 6px 12px; border-radius: 6px; }
-QMenu::item:selected { background: rgba(91,140,255,0.25); }
+QMenu::item:selected { background: rgba(74,125,255,0.25); }
 QMenu::separator { height: 1px; background: %4; margin: 4px 6px; }
 QDialog { background: %3; }
 QTabWidget::pane { border: none; }
@@ -180,5 +186,36 @@ QTabBar::tab:selected { color: %1; border-bottom-color: %7; }
 QTextBrowser { background: transparent; border: none; }
 )")
       .arg(text.name(), bg.name(), panel.name(), border.name(), text2.name(), panel2.name(), accent.name());
+  if (!neon) return base;
+  // camada neon: gradientes azul elétrico → violeta (#2a6bff → #b04dff)
+  return base + R"(
+QToolButton:checked { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 rgba(42,107,255,0.30), stop:1 rgba(176,77,255,0.24));
+  border: 1px solid qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #4f86ff, stop:1 #b867ff); }
+QToolButton:hover { border-color: rgba(150,110,255,0.45); }
+QToolButton#tool:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 rgba(42,107,255,0.10), stop:1 rgba(176,77,255,0.06)); }
+QToolButton#tool:checked { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 rgba(42,107,255,0.38), stop:0.6 rgba(120,90,255,0.22), stop:1 rgba(176,77,255,0.16));
+  border: 1px solid qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #5a8dff, stop:1 #b26bff); color: white; }
+QToolButton#seg:checked { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 rgba(42,107,255,0.40), stop:1 rgba(176,77,255,0.34)); border-color: #8f74ff; color: white; }
+QPushButton:hover { border-color: rgba(150,110,255,0.55); }
+QPushButton#primary { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #2a6bff, stop:1 #b04dff); border: 1px solid #8a7dff; }
+QPushButton#primary:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #4a82ff, stop:1 #c26cff); border-color: #d2a6ff; }
+QPushButton#chip:checked { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 rgba(42,107,255,0.40), stop:1 rgba(176,77,255,0.34)); border-color: #8f74ff; }
+QLineEdit:focus, QDoubleSpinBox:focus, QSpinBox:focus, QComboBox:focus { border: 1px solid qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #4f86ff, stop:1 #b867ff); }
+QCheckBox::indicator:checked { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #2a6bff, stop:1 #b04dff); border-color: #8a7dff; }
+QSlider::sub-page:horizontal { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #2a6bff, stop:1 #b04dff); }
+QSlider::handle:horizontal:hover { background: white; border: 2px solid #b26bff; }
+QScrollBar::handle:vertical:hover { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #3d6fe0, stop:1 #8d55d8); }
+QListWidget::item:selected { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 rgba(42,107,255,0.30), stop:1 rgba(176,77,255,0.18)); }
+QMenu::item:selected { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 rgba(42,107,255,0.35), stop:1 rgba(176,77,255,0.25)); }
+QTabBar::tab:selected { border-bottom-color: #b04dff; }
+QFrame#card:hover { border-color: rgba(140,110,255,0.35); }
+)";
+}
+
+QIcon appIcon() {
+  static QIcon ic;
+  if (ic.isNull())
+    for (int n : {16, 20, 24, 32, 40, 48, 64, 96, 128, 256, 512}) ic.addFile(QString(":/icon/fractomi-%1.png").arg(n), QSize(n, n));
+  return ic;
 }
 }  // namespace theme

@@ -37,6 +37,7 @@ class Renderer : protected QOpenGLExtraFunctions {
   // passo a passo do quadro
   void beginFrame(const Camera& cam, unsigned defaultFbo);
   void drawBackground();
+  bool neonBg = true;  // fundo com brilho azul/violeta
   void drawShadow(const r3d::AABB& box);
   void drawMesh(const GpuMesh& g, const QColor& c, ShadeMode mode, float hover = 0, float alpha = 1, const r3d::mat4* model = nullptr);
   void drawGhost(const GpuMesh& g, const QColor& c, float alpha, bool depthTest = true, const r3d::mat4* model = nullptr);

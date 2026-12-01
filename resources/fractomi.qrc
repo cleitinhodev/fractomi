@@ -1,0 +1,13 @@
+<RCC><qresource prefix="/icon">
+  <file alias="fractomi-16.png">icon/fractomi-16.png</file>
+  <file alias="fractomi-20.png">icon/fractomi-20.png</file>
+  <file alias="fractomi-24.png">icon/fractomi-24.png</file>
+  <file alias="fractomi-32.png">icon/fractomi-32.png</file>
+  <file alias="fractomi-40.png">icon/fractomi-40.png</file>
+  <file alias="fractomi-48.png">icon/fractomi-48.png</file>
+  <file alias="fractomi-64.png">icon/fractomi-64.png</file>
+  <file alias="fractomi-96.png">icon/fractomi-96.png</file>
+  <file alias="fractomi-128.png">icon/fractomi-128.png</file>
+  <file alias="fractomi-256.png">icon/fractomi-256.png</file>
+  <file alias="fractomi-512.png">icon/fractomi-512.png</file>
+</qresource></RCC>

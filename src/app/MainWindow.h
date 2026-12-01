@@ -19,6 +19,8 @@ class QScrollArea;
 class QHBoxLayout;
 class QComboBox;
 class Segmented;
+class HelpWindow;
+namespace neon { class Halo; class Progress; }
 
 class MainWindow : public QMainWindow {
   Q_OBJECT
@@ -61,6 +63,14 @@ class MainWindow : public QMainWindow {
   void replaceWith(int i, std::vector<std::pair<r3d::Mesh, QString>> parts, const QString& undoLabel);
   QString partSummary(const r3d::Mesh& m) const;
   bool autotest(const QString& dir);  // capturas para verificação
+  // aparência e preferências (salvas automaticamente)
+  void setEffects(bool enabled, bool reduced);
+  void setNeonBackground(bool on);
+  void saveSettings();
+  void showHelp(const QString& section = {});
+  void showAbout();
+  void showPrefs();
+  HelpWindow* helpWindow() const { return help_; }
 
  protected:
   void closeEvent(QCloseEvent*) override;
@@ -81,7 +91,9 @@ class MainWindow : public QMainWindow {
   QWidget* hintsBox_;
   QHBoxLayout* hintsLay_;
   QLabel *statusMsg_, *statusStats_;
-  QProgressBar* progress_;
+  neon::Progress* progress_;
+  neon::Halo *toolHalo_ = nullptr, *hoverHalo_ = nullptr;
+  HelpWindow* help_ = nullptr;
   QToolButton *undoBtn_, *redoBtn_;
   Segmented* shadeSeg_;
   QComboBox* navCombo_;
@@ -100,8 +112,6 @@ class MainWindow : public QMainWindow {
   void scheduleCaches();
   void setBusy(bool b, const QString& label);
   void updateStats();
-  void showHelp();
   void partsMenu(const QPoint& pos);
   void loadSettings();
-  void saveSettings();
 };

@@ -14,6 +14,12 @@
 #include "Tools.h"
 #include "Viewport.h"
 #include "Widgets.h"
+#include "Help.h"
+#include "Neon.h"
+#include <QRegularExpression>
+#include <QSettings>
+#include <QToolButton>
+#include <QPushButton>
 #include "core/Bvh.h"
 #include "core/SurfaceCut.h"
 #include "core/Subdivide.h"
@@ -434,22 +440,79 @@ bool MainWindow::autotest(const QString& dir) {
     shot("selecao");
   }
 
-  // 9b. janelas de ajuda e de exportação
+  // 9b. janelas: ajuda (tutorial), Apoie/Sobre, preferências e exportação — capturadas da tela real
   {
-    auto grabModal = [&](const QString& name) {
-      QTimer::singleShot(700, this, [&, name] {
-        if (QWidget* w = QApplication::activeModalWidget()) {
-          QString fn = QString("%1/%2_%3.png").arg(dir).arg(++shotN, 2, 10, QChar('0')).arg(name);
-          w->grab().save(fn);
-          L.line("captura: " + QFileInfo(fn).fileName());
-          w->close();
-        }
+    auto grabWin = [&](QWidget* w, const QString& name) {
+      pump(250);
+      QString fn = QString("%1/%2_%3.png").arg(dir).arg(++shotN, 2, 10, QChar('0')).arg(name);
+      QWidget* top = w->window();
+      QPoint g = top->mapToGlobal(QPoint(0, 0));
+      QPixmap px = top->screen() ? top->screen()->grabWindow(0, g.x(), g.y(), top->width(), top->height()) : QPixmap();
+      if (px.isNull()) px = top->grab();
+      px.save(fn);
+      L.line("captura: " + QFileInfo(fn).fileName());
+    };
+    auto onModal = [&](std::function<void(QWidget*)> fn) {
+      QTimer::singleShot(900, this, [&, fn] {
+        if (QWidget* w = QApplication::activeModalWidget()) { fn(w); w->close(); }
+        else L.check(false, "janela modal não abriu");
       });
     };
-    grabModal("ajuda");
-    showHelp();
+    // ajuda
+    showHelp("connectors");
+    HelpWindow* hw = helpWindow();
+    L.check(hw && hw->isVisible() && hw->sectionCount() >= 22, QString("ajuda aberta com %1 seções").arg(hw ? hw->sectionCount() : 0));
+    int missing = 0, imgs = 0;
+    QRegularExpression re(":/help/([a-z_0-9]+)\\.png");
+    for (auto& sec : helpSections())
+      for (auto it = re.globalMatch(sec.html); it.hasNext();) {
+        ++imgs;
+        if (QImage(":/help/" + it.next().captured(1) + ".png").isNull()) ++missing;
+      }
+    L.check(imgs >= 15 && missing == 0, QString("ajuda: %1 imagens embutidas, %2 faltando").arg(imgs).arg(missing));
+    hw->move(geometry().center() - QPoint(hw->width() / 2, hw->height() / 2));
+    grabWin(hw, "ajuda_encaixes");
+    int nf = hw->search("folga");
+    L.check(nf >= 3, QString("busca na ajuda por “folga”: %1 seções").arg(nf));
+    grabWin(hw, "ajuda_busca");
+    hw->search("");
+    hw->showSection("shortcuts");
+    grabWin(hw, "ajuda_atalhos");
+    hw->close();
+    // Apoie / Sobre (coração)
+    auto* heart = findChild<QToolButton*>("heart");
+    L.check(heart && heart->isVisible(), "botão de coração na barra superior");
+    onModal([&](QWidget* w) {
+      bool anim = neon::Fx::I().timerRunning();
+      grabWin(w, "apoie_sobre");
+      int links = 0;
+      for (auto* b : w->findChildren<QPushButton*>()) if (b->toolTip().startsWith("https://")) ++links;
+      L.check(links == 3 && anim, QString("janela Apoie/Sobre: %1 links, ícone animado: %2").arg(links).arg(anim ? "sim" : "não"));
+    });
+    if (heart) heart->click();
+    // preferências
+    onModal([&](QWidget* w) {
+      int toggles = int(w->findChildren<Toggle*>().size());
+      grabWin(w, "preferencias");
+      L.check(toggles >= 6, QString("preferências com %1 opções").arg(toggles));
+    });
+    showPrefs();
+    // efeitos: desligados → nenhum temporizador; reduzidos → nenhum; ligados → anima
+    setEffects(false, false);
+    pump(300);
+    bool offOk = !neon::Fx::I().timerRunning();
+    shot("sem_efeitos");
+    setEffects(true, true);
+    pump(200);
+    bool redOk = !neon::Fx::I().timerRunning();
+    setEffects(true, false);
+    pump(200);
+    bool onOk = neon::Fx::I().timerRunning();
+    L.check(offOk && redOk && onOk, QString("efeitos: desligado sem temporizador %1 · reduzido sem temporizador %2 · ligado animando %3")
+                                        .arg(offOk).arg(redOk).arg(onOk));
+    L.check(QSettings().value("fx/enabled").toBool() && !QSettings().value("fx/reduced").toBool(), "preferência de efeitos salva");
     doc_->selectOnly({0});
-    grabModal("exportar");
+    onModal([&](QWidget* w) { grabWin(w, "exportar"); });
     exportDialog();
   }
 
