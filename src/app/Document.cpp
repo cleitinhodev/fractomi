@@ -34,8 +34,18 @@ void Document::touch(Part& p) {
   modified_ = true;
 }
 
+void Document::beginMerge(const QString& label) {
+  if (!undo_.empty() && undo_.back().label == label && redo_.empty() && mergeClock_.isValid() && mergeClock_.elapsed() < 1500) {
+    mergeClock_.restart();
+    return;
+  }
+  begin(label);
+  mergeClock_.restart();
+}
+
 void Document::begin(const QString& label) {
-  undo_.push_back({label, parts_, sel_, active_});
+  mergeClock_.invalidate();
+  undo_.push_back({label, parts_, sel_, active_, conns_});
   if (undo_.size() > 60) undo_.erase(undo_.begin());
   redo_.clear();
   emit historyChanged();
@@ -77,8 +87,8 @@ void Document::setName(int i, const QString& n) { if (part(i)) { parts_[i].name 
 void Document::setVisible(int i, bool v) { if (part(i)) { parts_[i].visible = v; emit changed(); } }
 void Document::setColor(int i, const QColor& c) { if (part(i)) { parts_[i].color = c; emit changed(); } }
 void Document::clear() {
-  parts_.clear(); sel_.clear(); active_ = -1; colorIdx_ = 0;
-  emit changed(); emit selectionChanged();
+  parts_.clear(); sel_.clear(); active_ = -1; colorIdx_ = 0; conns_.clear();
+  emit changed(); emit selectionChanged(); emit connectorsChanged();
 }
 
 void Document::select(int i, bool additive) {
@@ -98,25 +108,32 @@ void Document::selectOnly(const std::vector<int>& list) {
 }
 void Document::clearSelection() { sel_.clear(); active_ = -1; emit selectionChanged(); }
 
+void Document::restore(Snap& s) {
+  // mantém versão/caches das peças cuja malha não mudou (evita reenviar tudo à GPU)
+  for (auto& p : s.parts) {
+    bool same = false;
+    for (auto& q : parts_)
+      if (q.id == p.id && q.mesh == p.mesh) { p.version = q.version; if (!p.bvh) p.bvh = q.bvh; if (!p.report) p.report = q.report; same = true; break; }
+    if (!same) p.version = ver_++;
+  }
+  parts_ = std::move(s.parts); sel_ = std::move(s.sel); active_ = s.active; conns_ = std::move(s.conns);
+  modified_ = true;
+  mergeClock_.invalidate();
+  emit changed(); emit selectionChanged(); emit connectorsChanged(); emit historyChanged();
+}
 void Document::undo() {
   if (undo_.empty()) return;
-  redo_.push_back({undo_.back().label, parts_, sel_, active_});
+  redo_.push_back({undo_.back().label, parts_, sel_, active_, conns_});
   auto s = std::move(undo_.back());
   undo_.pop_back();
-  parts_ = std::move(s.parts); sel_ = std::move(s.sel); active_ = s.active;
-  for (auto& p : parts_) p.version = ver_++;
-  modified_ = true;
-  emit changed(); emit selectionChanged(); emit historyChanged();
+  restore(s);
 }
 void Document::redo() {
   if (redo_.empty()) return;
-  undo_.push_back({redo_.back().label, parts_, sel_, active_});
+  undo_.push_back({redo_.back().label, parts_, sel_, active_, conns_});
   auto s = std::move(redo_.back());
   redo_.pop_back();
-  parts_ = std::move(s.parts); sel_ = std::move(s.sel); active_ = s.active;
-  for (auto& p : parts_) p.version = ver_++;
-  modified_ = true;
-  emit changed(); emit selectionChanged(); emit historyChanged();
+  restore(s);
 }
 
 void Document::ensureCaches(int i) {

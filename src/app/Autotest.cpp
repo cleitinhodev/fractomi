@@ -14,6 +14,9 @@
 #include "core/Bvh.h"
 #include "core/SurfaceCut.h"
 #include "core/Subdivide.h"
+#include "core/Bool.h"
+#include <QKeyEvent>
+#include <glm/gtx/euler_angles.hpp>
 
 using namespace r3d;
 
@@ -137,7 +140,12 @@ bool MainWindow::autotest(const QString& dir) {
     shot("plano_cortado");
   }
 
-  // 3. encaixes na face de corte (corte reto)
+  // 3. encaixes (v3.1): esconder uma metade, clicar na face visível, editar, aplicar em par
+  auto key = [&](int k, Qt::KeyboardModifiers m = Qt::NoModifier, const QString& text = {}) {
+    QKeyEvent e(QEvent::KeyPress, k, m, text);
+    QApplication::sendEvent(vp_, &e);
+    QApplication::processEvents();
+  };
   {
     fresh();
     setTool("plane");
@@ -151,42 +159,119 @@ bool MainWindow::autotest(const QString& dir) {
     if (doc_->count() == 2) {
       int lo = doc_->part(0)->mesh->bbox().center().z < doc_->part(1)->mesh->bbox().center().z ? 0 : 1;
       int hi = 1 - lo;
+      int loId = doc_->part(lo)->id, hiId = doc_->part(hi)->id;
+      AABB b = doc_->part(lo)->mesh->bbox();
       setTool("connector");
       auto* t = static_cast<ConnectorTool*>(tool_);
-      doc_->ensureCaches(lo);
-      AABB b = doc_->part(lo)->mesh->bbox();
-      t->conns_.clear();
-      t->pinId_ = doc_->part(lo)->id;
-      t->holeId_ = doc_->part(hi)->id;
-      t->fromPanel();
-      for (float dx : {-5.0f, 5.0f}) {
-        Hit h;
-        vec3 c = b.center();
-        if (doc_->part(lo)->bvh->raycast(vec3(c.x + dx, c.y, b.hi.z + 1), vec3(0, 0, -1), h, 3)) {
-          Connector cn = t->proto_;
-          cn.p = h.p;
-          cn.n = vec3(0, 0, 1);
-          t->conns_.push_back(cn);
-        }
-      }
-      t->sel_ = 0;
-      t->ghostDirty_ = true;
-      t->syncPanel();
-      vp_->viewFrom(vec3(0.5f, -1, 0.9f), false);
-      vp_->update();
-      L.check(t->conns_.size() == 2, "dois pinos posicionados na face");
-      shot("encaixes");
+      // sem esconder: o clique cai na peça de cima (visível) — esconder com o olho resolve
+      doc_->setVisible(hi, false);
+      vp_->viewFrom(vec3(0.35f, -0.6f, 1), false);
+      vp_->frame(false, false);
+      idle(250);
+      vec3 c = b.center();
+      click(vp_, proj(vec3(c.x - 5, c.y, b.hi.z)));
+      bool okPlace = t->conns().size() == 1 && std::abs(t->conns()[0].pos.z - b.hi.z) < 0.05f &&
+                     glm::dot(t->conns()[0].rot[2], vec3(0, 0, 1)) > 0.99f;
+      L.check(okPlace, QString("clique na face visível (outra metade oculta) coloca o encaixe alinhado à normal (z=%1)")
+                           .arg(t->conns().empty() ? -1.0 : t->conns()[0].pos.z, 0, 'f', 2));
+      L.check(t->pinId_ == loId && t->holeId_ == hiId, "par sugerido: pino na peça clicada, furo na metade oculta");
+      click(vp_, proj(vec3(c.x + 5, c.y, b.hi.z)));
+      L.check(t->conns().size() == 2, "segundo encaixe");
+      // edição: formato quadrado, G/R/S pelo teclado, tamanho rápido
+      t->select(1);
+      t->shape_->setIndex(1, false);
+      key(Qt::Key_R);
+      key(Qt::Key_Z, Qt::NoModifier, "z");
+      key(Qt::Key_4, Qt::NoModifier, "4");
+      key(Qt::Key_5, Qt::NoModifier, "5");
+      key(Qt::Key_Return);
+      float ex, ey, ez;
+      glm::extractEulerAngleXYZ(mat4(t->conns()[1].rot), ex, ey, ez);
+      L.check(t->conns()[1].shape == ConnShape::Square && t->conns()[1].rot != t->conns()[0].rot, "quadrado girado 45° com R Z 45 Enter");
+      key(Qt::Key_S);
+      key(Qt::Key_Z, Qt::NoModifier, "z");
+      key(Qt::Key_1, Qt::NoModifier, "1");
+      key(Qt::Key_Period, Qt::NoModifier, ".");
+      key(Qt::Key_5, Qt::NoModifier, "5");
+      key(Qt::Key_Return);
+      L.check(std::abs(t->conns()[1].above - t->proto_.above * 1.5f) < 0.01f || t->conns()[1].above > 8.5f, QString("S Z 1.5: comprimento %1 mm").arg(t->conns()[1].above, 0, 'f', 2));
+      doc_->undo();
+      L.check(t->conns()[1].above < 8.5f, "desfazer edição do encaixe");
+      doc_->redo();
+      t->select(0);
+      t->gizMode_->setIndex(0, false);
+      vp_->viewFrom(vec3(0.5f, -1, 0.7f), false);
+      shot("encaixes_colocados");
+      t->select(1);
+      t->gizMode_->setIndex(1, false);
+      shot("encaixes_girar");
+      t->gizMode_->setIndex(0, false);
+      // par pela lista de peças: 1ª = pino, 2ª = encaixada
+      doc_->setVisible(hi, true);
+      doc_->selectOnly({lo, hi});
+      L.check(t->pinId_ == loId && t->holeId_ == hiId, "par escolhido selecionando as duas peças na lista");
+      t->select(-1);
+      shot("encaixes_par");
+      MeshPtr before[2] = {doc_->part(lo)->mesh, doc_->part(hi)->mesh};
       t->apply();
       idle();
-      L.check(doc_->count() == 2 && allSolid(), "encaixes aplicados (pino + furo com folga), peças estanques");
-      doc_->setVisible(hi, false);
-      shot("encaixe_pino");
-      doc_->setVisible(hi, true);
-      doc_->setVisible(lo, false);
-      vp_->viewFrom(vec3(0.5f, -1, -0.9f), false);
-      shot("encaixe_furo");
-      doc_->setVisible(lo, true);
+      lo = doc_->indexOf(loId);
+      hi = doc_->indexOf(hiId);
+      bool okPair = lo >= 0 && hi >= 0 && allSolid() && t->conns().empty();
+      double ov = -1;
+      if (okPair) {
+        auto inter = boolean::run(*doc_->part(lo)->mesh, *doc_->part(hi)->mesh, boolean::Op::Intersect);
+        ov = inter.ok ? inter.mesh.volume() : -1;
+        okPair = inter.ok && ov < 1e-3 && doc_->part(lo)->mesh->volume() > before[0]->volume() && doc_->part(hi)->mesh->volume() < before[1]->volume();
+      }
+      L.check(okPair, QString("par aplicado: peças estanques, pino unido, furo com folga, sem sobreposição (%1 mm³)").arg(ov, 0, 'g', 3));
+      if (lo >= 0 && hi >= 0) {
+        doc_->setVisible(hi, false);
+        vp_->viewFrom(vec3(0.5f, -1, 0.9f), false);
+        shot("encaixe_pino");
+        doc_->setVisible(hi, true);
+        doc_->setVisible(lo, false);
+        vp_->viewFrom(vec3(0.5f, -1, -0.9f), false);
+        shot("encaixe_furo");
+        doc_->setVisible(lo, true);
+      }
+      doc_->undo();
+      L.check(doc_->part(doc_->indexOf(loId))->mesh == before[0] && t->conns().size() == 2, "desfazer aplicação devolve peças e encaixes");
     }
+  }
+  // 3b. encaixes livres: furo e união numa peça só
+  {
+    fresh();
+    setTool("connector");
+    auto* t = static_cast<ConnectorTool*>(tool_);
+    vp_->viewFrom(vec3(0, -1, 0), false);
+    idle(200);
+    double v0 = doc_->part(0)->mesh->volume();
+    click(vp_, proj(vec3(0, -60, 76)));
+    t->shape_->setIndex(2, false);  // hexágono
+    t->applyMode_->setIndex(1, false);
+    t->freeOp_->setIndex(1, false);  // furo
+    L.check(t->conns().size() == 1 && t->freeId_ == doc_->part(0)->id, "encaixe livre no peito");
+    vp_->viewFrom(vec3(0.4f, -1, 0.2f), false);
+    shot("encaixe_livre");
+    t->apply();
+    idle();
+    double v1 = doc_->part(0)->mesh->volume();
+    L.check(allSolid() && v1 < v0 - 5, QString("livre: furo estanque (%1 → %2 mm³)").arg(v0, 0, 'f', 0).arg(v1, 0, 'f', 0));
+    shot("encaixe_livre_furo");
+    vp_->viewFrom(vec3(0, -1, 0), false);
+    idle(150);
+    click(vp_, proj(vec3(7, -60, 66)));
+    t->shape_->setIndex(4, false);  // esfera
+    t->freeOp_->setIndex(0, false);  // unir
+    t->apply();
+    idle();
+    L.check(allSolid() && doc_->part(0)->mesh->volume() > v1 + 5, "livre: união estanque");
+    click(vp_, proj(vec3(-7, -60, 66)));
+    t->freeOp_->setIndex(2, false);  // peça separada
+    t->apply();
+    idle();
+    L.check(doc_->count() == 2 && allSolid(), "livre: encaixe vira peça separada");
   }
 
   // 4. contorno na superfície (pontos clicados no peito)

@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <memory>
 #include "Gizmo.h"
 #include "Tool.h"
@@ -280,7 +281,9 @@ class BrushTool : public Tool {
   void buildAdjacency();
 };
 
-// ---------------------------------------------------------------- Encaixes
+// ---------------------------------------------------------------- Encaixes (objetos editáveis)
+class QListWidget;
+class QComboBox;
 class ConnectorTool : public Tool {
   Q_OBJECT
   friend class MainWindow;
@@ -291,10 +294,11 @@ class ConnectorTool : public Tool {
   QString title() const override { return "Encaixes"; }
   QString iconName() const override { return "connector"; }
   QString shortcut() const override { return "J"; }
-  QString tip() const override { return "Pinos e furos com folga para montar as peças cortadas."; }
+  QString tip() const override { return "Pinos e furos: clique numa face visível, ajuste e aplique em duas peças ou numa só."; }
   QString onboarding() const override;
   QList<MouseHint> hints() const override;
   void activate() override;
+  void deactivate() override;
   bool press(QMouseEvent*) override;
   bool move(QMouseEvent*) override;
   bool release(QMouseEvent*) override;
@@ -303,25 +307,60 @@ class ConnectorTool : public Tool {
   void drawGL(Renderer&) override;
   void paint(QPainter&) override;
   void docChanged() override;
+  void selectionChanged() override;
   void apply();
+  // ações (também usadas pelo autoteste)
+  int addAt(int partIndex, const r3d::vec3& p, const r3d::vec3& n);
+  void select(int i);
+  void duplicateSel();
+  void deleteSel();
+  void editSel(const std::function<void(r3d::ConnObj&)>& fn, const QString& label = "Editar encaixe");
 
  protected:
   QWidget* createPanel() override;
 
  private:
-  std::vector<r3d::Connector> conns_;
+  int sel_ = -1, hover_ = -1;
+  r3d::ConnObj proto_;
+  // edição em andamento (arraste, gizmo, G/R/S)
+  bool editing_ = false, sliding_ = false, gizDrag_ = false;
+  r3d::ConnObj live_, start_;
+  Gizmo giz_;
+  char modal_ = 0;
+  int lock_ = -1;
+  QString typed_;
+  QPointF modalStart_, modalCur_;
+  // peças alvo (ids)
+  int pinId_ = -1, holeId_ = -1, freeId_ = -1;
+  // GPU
   std::vector<GpuMesh> ghosts_;
   bool ghostDirty_ = true;
-  int pinId_ = -1, holeId_ = -1, sel_ = -1, drag_ = -1, hover_ = -1;
-  r3d::Connector proto_;
-  QLabel* pair_ = nullptr;
-  QLabel* count_ = nullptr;
-  NumField *size_ = nullptr, *depth_ = nullptr, *clear_ = nullptr;
-  Segmented *shape_ = nullptr, *mode_ = nullptr;
+  bool syncing_ = false;
+  // painel
+  QListWidget* list_ = nullptr;
+  QLabel *info_ = nullptr, *applyInfo_ = nullptr;
+  Segmented *shape_ = nullptr, *gizMode_ = nullptr, *applyMode_ = nullptr, *freeOp_ = nullptr;
+  NumField *sizeX_ = nullptr, *sizeY_ = nullptr, *above_ = nullptr, *below_ = nullptr, *taper_ = nullptr, *clear_ = nullptr, *freeOff_ = nullptr;
+  Toggle *propTgl_ = nullptr, *looseTgl_ = nullptr;
+  Vec3Field *pos_ = nullptr, *rot_ = nullptr;
+  QComboBox *pinCombo_ = nullptr, *holeCombo_ = nullptr, *freeCombo_ = nullptr;
+  QWidget *editBox_ = nullptr, *pairBox_ = nullptr, *freeBox_ = nullptr;
+  QPushButton* applyBtn_ = nullptr;
+
+  const std::vector<r3d::ConnObj>& conns() const;
+  r3d::ConnObj cur(int i) const;  // com a edição ao vivo
   int connAt(const QPointF& p) const;
+  bool surfaceAt(const QPointF& p, r3d::vec3& pos, r3d::vec3& n, int* part = nullptr) const;
+  int guessMate(int partIndex, const r3d::vec3& p) const;
+  void beginLive();
+  void commitLive(const QString& label);
+  void cancelLive();
+  r3d::ConnObj modalResult() const;
+  void updateGizmo();
   void syncPanel();
-  void fromPanel();
-  int findMate(int partIndex, const r3d::vec3& p, const r3d::vec3& n) const;
+  void syncCombos();
+  void fromFields();
+  void updateApplyInfo();
 };
 
 // ---------------------------------------------------------------- Booleanas

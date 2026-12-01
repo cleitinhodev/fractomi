@@ -6,6 +6,8 @@
 #include "core/Bvh.h"
 #include "core/Mesh.h"
 #include "core/MeshOps.h"
+#include "core/Connectors.h"
+#include <QElapsedTimer>
 
 /// Uma peça da cena (malha imutável compartilhada, cor, visibilidade)
 struct Part {
@@ -50,6 +52,8 @@ class Document : public QObject {
 
   // ---- edição (cada uma cria um passo de desfazer quando undoLabel não é vazio)
   void begin(const QString& label);  // instantâneo antes de alterar
+  /// como begin, mas junta edições seguidas com o mesmo rótulo (campos numéricos)
+  void beginMerge(const QString& label);
   int addPart(r3d::Mesh m, const QString& name, int colorIndex = -1);
   void setMesh(int i, r3d::Mesh m);
   void setMeshPtr(int i, r3d::MeshPtr m);
@@ -62,6 +66,10 @@ class Document : public QObject {
   void select(int i, bool additive = false);
   void selectOnly(const std::vector<int>& list);
   void clearSelection();
+
+  // encaixes em edição (objetos de prévia; entram no desfazer/refazer)
+  const std::vector<r3d::ConnObj>& connectors() const { return conns_; }
+  void setConnectors(std::vector<r3d::ConnObj> c) { conns_ = std::move(c); modified_ = true; emit connectorsChanged(); }
 
   bool canUndo() const { return !undo_.empty(); }
   bool canRedo() const { return !redo_.empty(); }
@@ -85,9 +93,13 @@ class Document : public QObject {
   void selectionChanged();
   void historyChanged();
   void cachesReady();
+  void connectorsChanged();
 
  private:
-  struct Snap { QString label; std::vector<Part> parts; std::vector<int> sel; int active; };
+  struct Snap { QString label; std::vector<Part> parts; std::vector<int> sel; int active; std::vector<r3d::ConnObj> conns; };
+  std::vector<r3d::ConnObj> conns_;
+  QElapsedTimer mergeClock_;
+  void restore(Snap& s);
   std::vector<Part> parts_;
   std::vector<int> sel_;
   int active_ = -1;
