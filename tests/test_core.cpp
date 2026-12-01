@@ -176,6 +176,54 @@ int main() {
     auto i1 = boolean::run(dr.dowels[0], dr.pin, boolean::Op::Intersect);
     CHECK(i1.ok && i1.mesh.volume() < 1e-3, "pino solto cabe com folga");
   }
+  std::printf("== encaixes editáveis (v3.1)\n");
+  {
+    cuts::Plane p;
+    p.xform = glm::translate(mat4(1), vec3(0, 0, 60));
+    auto r = cuts::planeCut(doll, p);  // a = cima, b = baixo
+    // clique na face de corte da peça de baixo (normal para fora = +Z)
+    ConnObj proto;
+    proto.sizeX = proto.sizeY = 6; proto.above = 8; proto.below = 5;
+    ConnObj c0 = connectorAt(vec3(0, 0, 60), vec3(0, 0, 1), proto);
+    CHECK(glm::length(c0.rot[2] - vec3(0, 0, 1)) < 1e-5f && std::abs(glm::dot(c0.rot[0], c0.rot[2])) < 1e-5f, "encaixe alinhado à normal da face");
+    CHECK(solid(connObjMesh(c0), "malha do encaixe"), "");
+    for (auto shape : {ConnShape::Cylinder, ConnShape::Square, ConnShape::Hex, ConnShape::Cone, ConnShape::Sphere}) {
+      ConnObj c = c0;
+      c.shape = shape;
+      if (shape == ConnShape::Square) { c.sizeX = 6; c.sizeY = 4; }
+      c.rot = mat3(glm::rotate(mat4(1), 0.4f, vec3(0, 0, 1))) * c.rot;  // girado
+      ConnObj c2 = c;
+      c2.pos += vec3(0, 6, 0);
+      auto pr = connApplyPair(r.b, r.a, {c, c2}, 0.2f, false);
+      CHECK(pr.ok && solid(pr.a, "pino (baixo)") && solid(pr.b, "encaixada (cima)"), "par forma %d: %s", int(shape), pr.error.c_str());
+      if (!pr.ok) continue;
+      auto inter = boolean::run(pr.a, pr.b, boolean::Op::Intersect);
+      CHECK(inter.ok && inter.mesh.volume() < 1e-3, "par forma %d: sem sobreposição (%.5f mm³)", int(shape), inter.ok ? inter.mesh.volume() : -1.0);
+      double added = pr.a.volume() - r.b.volume(), removed = r.a.volume() - pr.b.volume();
+      CHECK(added > 1 && removed > added * 1.02, "par forma %d: folga (adicionado %.1f, removido %.1f mm³)", int(shape), added, removed);
+    }
+    {
+      auto lr = connApplyPair(r.b, r.a, {c0}, 0.2f, true);
+      CHECK(lr.ok && lr.loose.size() == 1 && solid(lr.a, "furo a") && solid(lr.b, "furo b") && solid(lr.loose[0], "pino solto"), "pino solto: %s", lr.error.c_str());
+      if (lr.ok) {
+        auto i1 = boolean::run(lr.loose[0], lr.a, boolean::Op::Intersect), i2 = boolean::run(lr.loose[0], lr.b, boolean::Op::Intersect);
+        CHECK(i1.ok && i2.ok && i1.mesh.volume() < 1e-3 && i2.mesh.volume() < 1e-3, "pino solto cabe com folga nas duas");
+      }
+    }
+    // livre: adicionar e subtrair numa peça só (peito do boneco, visto de frente)
+    Bvh bvh;
+    auto dp = share(doll);
+    bvh.build(dp);
+    Hit h;
+    CHECK(bvh.raycast(vec3(0, -100, 75), vec3(0, 1, 0), h), "raio no peito");
+    vec3 n = doll.faceNormal(h.tri);
+    ConnObj f = connectorAt(h.p, n, proto);
+    auto add = connApplyFree(doll, {f}, false, 0);
+    CHECK(add.ok && solid(add.mesh, "livre +") && add.mesh.volume() > doll.volume() + 10, "livre: adicionar (%.0f → %.0f)", doll.volume(), add.ok ? add.mesh.volume() : 0.0);
+    f.shape = ConnShape::Hex;
+    auto sub = connApplyFree(doll, {f}, true, 0.2f);
+    CHECK(sub.ok && solid(sub.mesh, "livre -") && sub.mesh.volume() < doll.volume() - 10, "livre: subtrair (furo)");
+  }
   std::printf("== verificação / reparo\n");
   {
     Mesh b = prims::box(vec3(10));
