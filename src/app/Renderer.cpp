@@ -310,7 +310,7 @@ void Renderer::drawShadow(const AABB& b) {
   glEnable(GL_DEPTH_TEST);
   glDepthMask(GL_FALSE);
   glEnable(GL_BLEND);
-  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
   shadowP_->bind();
   shadowP_->setUniformValue("uVP", QMatrix4x4(&vp_[0][0]).transposed());
   vec3 c = b.center();
@@ -339,7 +339,7 @@ void Renderer::drawMesh(const GpuMesh& g, const QColor& c, ShadeMode mode, float
   glDepthFunc(GL_LEQUAL);
   glDisable(GL_CULL_FACE);
   bool xray = mode == ShadeMode::XRay;
-  if (xray || alpha < 1) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE); }
+  if (xray || alpha < 1) { glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE); }
   meshP_->bind();
   meshP_->setUniformValue("uMVP", qm(vp_));
   meshP_->setUniformValue("uView", qm(cam_.view()));
@@ -361,7 +361,7 @@ void Renderer::drawGhost(const GpuMesh& g, const QColor& c, float alpha, bool de
   if (!g.verts) return;
   if (depthTest) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
   glEnable(GL_BLEND);
-  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
   glDepthMask(GL_FALSE);
   glDisable(GL_CULL_FACE);
   meshP_->bind();
@@ -386,7 +386,7 @@ void Renderer::drawGrid(float extent) {
   glEnable(GL_DEPTH_TEST);
   glDepthMask(GL_FALSE);
   glEnable(GL_BLEND);
-  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
   gridP_->bind();
   gridP_->setUniformValue("uVP", qm(vp_));
   vec3 t = cam_.target();
@@ -444,7 +444,7 @@ void Renderer::endOutlineMask(const QColor& c, float w) {
   glViewport(0, 0, pw_, ph_);
   glDisable(GL_DEPTH_TEST);
   glEnable(GL_BLEND);
-  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
   outP_->bind();
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, maskTex_);
@@ -488,7 +488,7 @@ void Renderer::flushLines(bool depthTest, float alphaMul, bool keep) {
   if (depthTest) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
   glDepthMask(GL_FALSE);
   glEnable(GL_BLEND);
-  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
   lineP_->bind();
   lineP_->setUniformValue("uBias", depthTest ? 0.0006f : 0.0f);
   lineP_->setUniformValue("uAlpha", alphaMul);

@@ -466,6 +466,8 @@ QWidget* MainWindow::buildStatusBar() {
   h->addWidget(hintsBox_);
   statusMsg_ = new QLabel;
   statusMsg_->setStyleSheet("color:#9aa3b2;");
+  statusMsg_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+  statusMsg_->setMinimumWidth(0);
   h->addWidget(statusMsg_, 1);
   progress_ = new QProgressBar;
   progress_->setFixedWidth(140);

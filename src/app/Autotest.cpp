@@ -1,3 +1,4 @@
+#include <QScreen>
 // Modo de verificação automática: percorre as ferramentas com eventos sintéticos e salva capturas.
 #include <QApplication>
 #include <QDir>
@@ -86,7 +87,10 @@ bool MainWindow::autotest(const QString& dir) {
   auto shot = [&](const QString& name) {
     pump(120);
     QString fn = QString("%1/%2_%3.png").arg(dir).arg(++shotN, 2, 10, QChar('0')).arg(name);
-    grab().save(fn);
+    // captura da tela real (QWidget::grab não compõe a camada QPainter do QOpenGLWidget)
+    QPixmap px = screen() ? screen()->grabWindow(0, x(), y(), width(), height()) : QPixmap();
+    if (px.isNull() || px.size() != size() * px.devicePixelRatio()) px = grab();
+    px.save(fn);
     L.line("captura: " + QFileInfo(fn).fileName());
   };
   auto proj = [&](vec3 p) {
@@ -200,7 +204,8 @@ bool MainWindow::autotest(const QString& dir) {
       doc_->redo();
       t->select(0);
       t->gizMode_->setIndex(0, false);
-      vp_->viewFrom(vec3(0.5f, -1, 0.7f), false);
+      vp_->viewFrom(vec3(0.5f, -1, 0.75f), false);
+      vp_->cam.setTargetDist(vec3(c.x, c.y, b.hi.z), 95);
       shot("encaixes_colocados");
       t->select(1);
       t->gizMode_->setIndex(1, false);

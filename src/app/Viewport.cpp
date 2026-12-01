@@ -103,14 +103,14 @@ void Viewport::layoutOverlays() {
     bottomBar_->adjustSize();
     bottomBar_->move((width() - bottomBar_->width()) / 2, height() - bottomBar_->height() - 16);
   }
-  int y = 14;
-  int minX = hintCard_->isVisible() ? hintCard_->geometry().right() + 16 : 14;
-  for (auto* t : toasts_) {
+  // avisos: no rodapé, acima da barra de ações, o mais novo embaixo
+  int y = height() - 16 - (bottomBar_ && bottomBar_->isVisible() ? bottomBar_->height() + 12 : 0);
+  for (int k = int(toasts_.size()) - 1; k >= 0; --k) {
+    auto* t = toasts_[k];
     t->adjustSize();
-    int x = std::max(minX, (width() - t->width()) / 2);
-    if (x + t->width() > int(cr.left()) - 12) x = std::max(14, int(cr.left()) - 12 - t->width());
-    t->move(x, y);
-    y += t->height() + 8;
+    y -= t->height();
+    t->move((width() - t->width()) / 2, y);
+    y -= 8;
   }
 }
 
@@ -236,14 +236,7 @@ void Viewport::paintGL() {
     R.endOutlineMask(theme::accent, 2.0f);
   }
   if (tool_) tool_->drawGL(R);
-  // a imagem 3D é opaca: alfa = 1 (evita cores estouradas na composição do widget)
-  {
-    auto* gl = QOpenGLContext::currentContext()->functions();
-    gl->glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
-    gl->glClearColor(0, 0, 0, 1);
-    gl->glClear(GL_COLOR_BUFFER_BIT);
-    gl->glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-  }
+  // alfa do quadro fica = 1: todas as misturas usam glBlendFuncSeparate(…, ONE, ONE_MINUS_SRC_ALPHA)
   R.resetState();
 
   QPainter p(this);

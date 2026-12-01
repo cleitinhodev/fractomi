@@ -19,3 +19,15 @@
     cmake -S . -B bld-win -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw64.cmake \
       -DCMAKE_PREFIX_PATH=/workspace/qt-win/6.8.2/mingw_64 -DQT_HOST_PATH=/usr -DQT_HOST_PATH_CMAKE_DIR=/usr/lib/x86_64-linux-gnu/cmake -DR3D_PAR=OFF -DR3D_BUILD_TESTS=ON
     ninja -C bld-win
+
+## v3.1 — encaixes editáveis (dez/2026)
+- [x] Núcleo: `ConnObj` (cilindro/quadrado/hex/cônico/esfera, pos+rotação, diâmetro/largura, acima/abaixo),
+      `connApplyPair` (pino unido + furo com folga; ou pino solto como peça), `connApplyFree` (unir/furo/peça separada).
+      Testes: 112 verificações (5 formatos em par estanques, sem sobreposição; livre estanque).
+- [x] Ferramenta Encaixes refeita (`src/app/ToolConnector.cpp`): clique só em peças visíveis, sem exigir
+      duas peças encostadas; prévia semitransparente; gizmo mover/girar/escalar + G/R/S; campos numéricos;
+      atalhos de tamanho; duplicar/excluir/lista; modo Par (lista de peças ou seleção de 2 peças) e Livre.
+- [x] Desfazer/refazer: colocação, edições (agrupadas) e aplicação; restauração não reenvia malhas inalteradas.
+- [x] Avisos (toasts) no rodapé; barra de status não alarga a janela.
+- [x] Render: alfa do quadro mantido = 1 via glBlendFuncSeparate (sem pontos amarelos; camada QPainter preservada).
+- [x] Autoteste: capturas pela tela real (QWidget::grab omitia gizmos/rotulos QPainter). 31 capturas, 0 falhas.
