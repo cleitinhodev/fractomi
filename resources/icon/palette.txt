@@ -1,3 +1,2 @@
-PROVISORIO
-azul #6166ff
-violeta #835eff
+azul #1d68be
+violeta #6929c2

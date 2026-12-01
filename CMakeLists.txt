@@ -54,6 +54,9 @@ if(R3D_BUILD_APP)
   if(WIN32)
     configure_file(resources/fractomi.rc.in ${CMAKE_BINARY_DIR}/fractomi.rc @ONLY)
     list(APPEND APP_SRC ${CMAKE_BINARY_DIR}/fractomi.rc)
+    # o .ico não é rastreado pelo compilador de recursos: recompila o .rc quando o ícone muda
+    set_source_files_properties(${CMAKE_BINARY_DIR}/fractomi.rc PROPERTIES
+      OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/resources/icon/fractomi.ico)
   endif()
   add_executable(Fractomi WIN32 ${APP_SRC})
   target_compile_definitions(Fractomi PRIVATE FRACTOMI_VERSION="${PROJECT_VERSION}")

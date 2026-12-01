@@ -41,8 +41,8 @@
 - [x] Renomeado para **Fractomi** (alvo CMake, Fractomi.exe, título, QSettings org/app com migração do Recorte3D,
       cabeçalhos dos exportadores, LEIA-ME, .desktop). Nomes internos (r3dcore, namespace r3d) mantidos.
 - [x] Ícone: `tools/make_icons.py` (remove fundo branco/escuro, gera PNG 16–1024, .ico multi-tamanho, favicons).
-      **Ícone atual é PROVISÓRIO** (cubo hexagonal neon desenhado); falta a imagem original do usuário em
-      `resources/icon/fractomi-source.png` → rodar o script, recompilar, reempacotar.
+      Ícone original do usuário em `resources/icon/fractomi-source.png` (fundo já transparente) aplicado;
+      o .rc agora é recompilado quando o .ico muda (OBJECT_DEPENDS).
 - [x] Versão 1.0.0 no app e no VERSIONINFO do .exe (`resources/fractomi.rc.in`); AppUserModelID no Windows.
 - [x] Efeitos neon (`src/app/Neon.*`): linha/título animados, halo da ferramenta, barra de progresso, coração,
       logo animado; fundo gradiente opcional. Preferências: efeitos on/off, reduzir animações (sem timer quando off).
@@ -51,4 +51,4 @@
 - [x] Testes: núcleo 112 ok (Linux e wine); autoteste 42 ok, 0 falhas (Xvfb e wine).
 - [x] LICENSE (MIT), LICENSES/ de terceiros, .gitignore, README.md com capturas em docs/images/.
 - [x] Pacotes: /workspace/fractomi-entrega/Fractomi-1.0.0-Windows-x64.zip (~15 MB) e -Linux-x64.tar.gz.
-- [ ] Publicar no GitHub (cleitinhodev/fractomi) e release v1.0.0 — aguardando o ícone original.
+- [x] Publicado: https://github.com/cleitinhodev/fractomi — release v1.0.0.
