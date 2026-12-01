@@ -935,7 +935,7 @@ p,li{color:#c3c9d4;line-height:140%}
 <li>Escolha uma ferramenta na barra da esquerda. O painel da direita mostra as opções e a barra de baixo mostra o que cada botão do mouse faz.</li>
 <li><b>Corte por plano (P)</b>: posicione o plano (clique na peça), ajuste ângulo, tamanho e curvatura, e pressione <b>Enter</b>.</li>
 <li><b>Contorno (L)</b> e <b>Pincel (B)</b>: desenhe/pinte sobre a superfície. O corte só acontece com o contorno <b>fechado</b>, e as duas peças ganham a mesma tampa (fecham perfeitamente).</li>
-<li><b>Encaixes (J)</b>: clique na face de corte para pôr pinos; a outra peça recebe o furo com folga.</li>
+<li><b>Encaixes (J)</b>: esconda com o olho a peça da frente e clique em qualquer face visível; o encaixe (cilindro, quadrado, hexágono, cônico ou esfera) aparece alinhado. Ajuste com as alças, G/R/S ou no painel. Aplicar: <i>Par de peças</i> (pino numa, furo com folga na outra; ou pino solto) ou <i>Livre</i> (unir, furar ou virar peça separada).</li>
 <li><b>Verificar (Q)</b> mostra se a peça está estanque; <b>Exportar (Ctrl+E)</b> salva em STL/3MF/OBJ/PLY/GLB, com opção de alta resolução.</li>
 </ol>
 <h3>Navegação (padrão Recorte3D)</h3>
