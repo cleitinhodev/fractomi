@@ -117,7 +117,7 @@ bool MainWindow::autotest(const QString& dir) {
     return true;
   };
 
-  L.line("Recorte3D — verificação automática");
+  L.line("Fractomi " FRACTOMI_VERSION " — verificação automática");
   L.line("OpenGL: " + vp_->glInfo());
   L.check(vp_->glOk(), "OpenGL 3.3 iniciado");
 

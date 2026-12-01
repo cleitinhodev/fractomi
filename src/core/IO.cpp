@@ -610,7 +610,7 @@ bool exportBytes(const std::vector<Part>& parts, Format f, std::string& out, std
   if (f == Format::StlBinary) {
     Mesh m = concat(lst);
     out.assign(80, 0);
-    std::memcpy(out.data(), "Recorte3D STL", 13);
+    std::memcpy(out.data(), "Fractomi STL", 12);
     wrU(out, (uint32_t)m.triCount());
     out.reserve(84 + m.triCount() * 50);
     for (size_t t = 0; t < m.triCount(); ++t) {
@@ -637,7 +637,7 @@ bool exportBytes(const std::vector<Part>& parts, Format f, std::string& out, std
     return true;
   }
   if (f == Format::Obj) {
-    out += "# Recorte3D\n";
+    out += "# Fractomi\n";
     size_t base = 1;
     for (auto& p : parts) {
       out += "o " + (p.name.empty() ? std::string("peca") : p.name) + "\n";
@@ -651,7 +651,7 @@ bool exportBytes(const std::vector<Part>& parts, Format f, std::string& out, std
   }
   if (f == Format::Ply) {
     Mesh m = concat(lst);
-    out = "ply\nformat binary_little_endian 1.0\ncomment Recorte3D\nelement vertex " + std::to_string(m.V.size()) +
+    out = "ply\nformat binary_little_endian 1.0\ncomment Fractomi\nelement vertex " + std::to_string(m.V.size()) +
           "\nproperty float x\nproperty float y\nproperty float z\nelement face " + std::to_string(m.triCount()) +
           "\nproperty list uchar uint vertex_indices\nend_header\n";
     for (auto& v : m.V) { wrF(out, v.x); wrF(out, v.y); wrF(out, v.z); }
@@ -730,7 +730,7 @@ bool exportBytes(const std::vector<Part>& parts, Format f, std::string& out, std
       sceneNodes += std::to_string(ni);
       ai += 2; ni++;
     }
-    std::string json = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Recorte3D\"},\"scene\":0,\"scenes\":[{\"nodes\":[" + sceneNodes +
+    std::string json = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Fractomi\"},\"scene\":0,\"scenes\":[{\"nodes\":[" + sceneNodes +
                        "]}],\"nodes\":[" + nodes + "],\"meshes\":[" + meshes +
                        "],\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.8,0.8,0.82,1],\"metallicFactor\":0,\"roughnessFactor\":0.6}}],"
                        "\"accessors\":[" + accs + "],\"bufferViews\":[" + views + "],\"buffers\":[{\"byteLength\":" + std::to_string(bin.size()) + "}]}";

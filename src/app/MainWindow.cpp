@@ -116,7 +116,7 @@ static QList<MouseHint> navHints(NavPreset p) {
 
 // ------------------------------------------------------------------ construção
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
-  setWindowTitle("Recorte3D — corte e preparo de modelos para impressão 3D");
+  setWindowTitle("Fractomi " FRACTOMI_VERSION " — corte e preparo de modelos para impressão 3D");
   setWindowIcon(QIcon(theme::pixmap("logo", theme::accent, 64)));
   setAcceptDrops(true);
   resize(1480, 920);
@@ -163,7 +163,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     redoBtn_->setToolTip(doc_->canRedo() ? "Refazer: " + doc_->redoLabel() + " (Ctrl+Shift+Z)" : "Refazer (Ctrl+Shift+Z)");
   });
   connect(vp_, &Viewport::glReady, this, [this](bool ok, QString info) {
-    if (!ok) QMessageBox::critical(this, "Recorte3D", "Não foi possível iniciar o OpenGL 3.3:\n" + info);
+    if (!ok) QMessageBox::critical(this, "Fractomi", "Não foi possível iniciar o OpenGL 3.3:\n" + info);
     else setStatus("Pronto · " + info.section('|', 0, 0).trimmed());
   });
 
@@ -202,7 +202,7 @@ QWidget* MainWindow::buildTopBar() {
   auto* logo = new QLabel;
   logo->setPixmap(theme::pixmap("logo", theme::accent, 26));
   h->addWidget(logo);
-  auto* name = new QLabel("Recorte<span style='color:#5b8cff'>3D</span>");
+  auto* name = new QLabel("Fractomi");
   name->setTextFormat(Qt::RichText);
   name->setObjectName("title");
   name->setStyleSheet("font-size:16px;font-weight:700;");
@@ -248,7 +248,7 @@ QWidget* MainWindow::buildTopBar() {
   navL->setProperty("muted", true);
   h->addWidget(navL);
   navCombo_ = new QComboBox;
-  navCombo_->addItems({"Recorte3D", "Blender", "Maya", "ZBrush"});
+  navCombo_->addItems({"Fractomi", "Blender", "Maya", "ZBrush"});
   navCombo_->setToolTip("Escolha o estilo de navegação 3D que você já conhece");
   navCombo_->setMinimumWidth(120);
   connect(navCombo_, &QComboBox::currentIndexChanged, this, [this](int i) {
@@ -893,14 +893,14 @@ void MainWindow::dropEvent(QDropEvent* e) {
 void MainWindow::closeEvent(QCloseEvent* e) {
   saveSettings();
   if (doc_->modified() && doc_->count() > 0 && !qApp->property("autotest").toBool()) {
-    auto r = QMessageBox::question(this, "Sair", "Sair do Recorte3D? Peças não exportadas serão perdidas.", QMessageBox::Yes | QMessageBox::No);
+    auto r = QMessageBox::question(this, "Sair", "Sair do Fractomi? Peças não exportadas serão perdidas.", QMessageBox::Yes | QMessageBox::No);
     if (r != QMessageBox::Yes) { e->ignore(); return; }
   }
   e->accept();
 }
 
 void MainWindow::loadSettings() {
-  QSettings s("Recorte3D", "Recorte3D");
+  QSettings s;
   lastDir_ = s.value("lastDir", QDir::homePath()).toString();
   int nav = s.value("nav", 0).toInt();
   navCombo_->setCurrentIndex(std::clamp(nav, 0, 3));
@@ -909,7 +909,7 @@ void MainWindow::loadSettings() {
   vp_->orbitAroundCursor = s.value("orbitCursor", true).toBool();
 }
 void MainWindow::saveSettings() {
-  QSettings s("Recorte3D", "Recorte3D");
+  QSettings s;
   s.setValue("lastDir", lastDir_);
   s.setValue("nav", navCombo_->currentIndex());
   s.setValue("inertia", vp_->inertia);
@@ -918,7 +918,7 @@ void MainWindow::saveSettings() {
 
 void MainWindow::showHelp() {
   QDialog d(this);
-  d.setWindowTitle("Ajuda — Recorte3D");
+  d.setWindowTitle("Ajuda — Fractomi");
   d.resize(760, 640);
   auto* v = new QVBoxLayout(&d);
   auto* tb = new QTextBrowser;
@@ -929,7 +929,7 @@ h2{color:#e6e8ee;margin:6px 0 4px 0} h3{color:#8fb0ff;margin:14px 0 4px 0}
 td{padding:3px 12px 3px 0;color:#c3c9d4} .k{color:#fff;background:#2a2f3a;border-radius:4px;padding:1px 6px}
 p,li{color:#c3c9d4;line-height:140%}
 </style>
-<h2>Como usar o Recorte3D</h2>
+<h2>Como usar o Fractomi</h2>
 <ol>
 <li><b>Abra</b> um modelo (STL, OBJ, PLY, 3MF, GLB/GLTF, FBX) ou clique em <b>Exemplo</b>. Também dá para arrastar o arquivo para a janela.</li>
 <li>Escolha uma ferramenta na barra da esquerda. O painel da direita mostra as opções e a barra de baixo mostra o que cada botão do mouse faz.</li>
@@ -938,7 +938,7 @@ p,li{color:#c3c9d4;line-height:140%}
 <li><b>Encaixes (J)</b>: esconda com o olho a peça da frente e clique em qualquer face visível; o encaixe (cilindro, quadrado, hexágono, cônico ou esfera) aparece alinhado. Ajuste com as alças, G/R/S ou no painel. Aplicar: <i>Par de peças</i> (pino numa, furo com folga na outra; ou pino solto) ou <i>Livre</i> (unir, furar ou virar peça separada).</li>
 <li><b>Verificar (Q)</b> mostra se a peça está estanque; <b>Exportar (Ctrl+E)</b> salva em STL/3MF/OBJ/PLY/GLB, com opção de alta resolução.</li>
 </ol>
-<h3>Navegação (padrão Recorte3D)</h3>
+<h3>Navegação (padrão Fractomi)</h3>
 <table>
 <tr><td><span class=k>Botão direito</span> arrastar</td><td>Girar em torno do ponto sob o cursor</td></tr>
 <tr><td><span class=k>Botão do meio</span> arrastar</td><td>Mover a vista</td></tr>

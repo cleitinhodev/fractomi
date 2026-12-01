@@ -7,6 +7,17 @@
 #include "MainWindow.h"
 #include "Theme.h"
 
+#include <QSettings>
+
+// preferências da versão anterior (Recorte3D) passam para o Fractomi na 1ª execução
+static void migrateOldSettings() {
+  QSettings now;
+  if (now.contains("migrated")) return;
+  QSettings old("Recorte3D", "Recorte3D");
+  for (const QString& k : old.allKeys()) if (!now.contains(k)) now.setValue(k, old.value(k));
+  now.setValue("migrated", true);
+}
+
 int main(int argc, char** argv) {
   QSurfaceFormat fmt;
   fmt.setRenderableType(QSurfaceFormat::OpenGL);
@@ -20,9 +31,11 @@ int main(int argc, char** argv) {
   QApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
   QApplication app(argc, argv);
   QLocale::setDefault(QLocale(QLocale::Portuguese, QLocale::Brazil));
-  QApplication::setApplicationName("Recorte3D");
-  QApplication::setOrganizationName("Recorte3D");
-  QApplication::setApplicationVersion("3.0");
+  QApplication::setApplicationName("Fractomi");
+  QApplication::setOrganizationName("Fractomi");
+  QApplication::setApplicationDisplayName("Fractomi");
+  QApplication::setApplicationVersion(FRACTOMI_VERSION);
+  migrateOldSettings();
   app.setStyle(QStyleFactory::create("Fusion"));
   QPalette pal;
   pal.setColor(QPalette::Window, theme::panel);
