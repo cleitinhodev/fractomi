@@ -31,3 +31,7 @@
 - [x] Avisos (toasts) no rodapé; barra de status não alarga a janela.
 - [x] Render: alfa do quadro mantido = 1 via glBlendFuncSeparate (sem pontos amarelos; camada QPainter preservada).
 - [x] Autoteste: capturas pela tela real (QWidget::grab omitia gizmos/rotulos QPainter). 31 capturas, 0 falhas.
+- [x] Formatos em grade 3+2 (nomes inteiros com fonte do Windows); ajuda F1 e LEIA-ME com o novo fluxo.
+- [x] Windows (mingw) sob wine: 112 testes ok, autoteste 0 falhas, abertura normal ok.
+- [x] Entrega: /workspace/recorte3d-entrega/v3/Recorte3D-v3.1-Windows-x64.zip (~14 MB), -Linux-x64.tar.gz,
+      -codigo-fonte.zip, capturas-v3.1/.
