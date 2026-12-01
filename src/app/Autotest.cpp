@@ -1,3 +1,5 @@
+#include <QScrollBar>
+#include <QScrollArea>
 #include <QScreen>
 // Modo de verificação automática: percorre as ferramentas com eventos sintéticos e salva capturas.
 #include <QApplication>
@@ -88,7 +90,7 @@ bool MainWindow::autotest(const QString& dir) {
     pump(120);
     QString fn = QString("%1/%2_%3.png").arg(dir).arg(++shotN, 2, 10, QChar('0')).arg(name);
     // captura da tela real (QWidget::grab não compõe a camada QPainter do QOpenGLWidget)
-    QPixmap px = screen() ? screen()->grabWindow(0, x(), y(), width(), height()) : QPixmap();
+    QPixmap px = screen() ? screen()->grabWindow(0, mapToGlobal(QPoint(0, 0)).x(), mapToGlobal(QPoint(0, 0)).y(), width(), height()) : QPixmap();
     if (px.isNull() || px.size() != size() * px.devicePixelRatio()) px = grab();
     px.save(fn);
     L.line("captura: " + QFileInfo(fn).fileName());
@@ -216,6 +218,9 @@ bool MainWindow::autotest(const QString& dir) {
       doc_->selectOnly({lo, hi});
       L.check(t->pinId_ == loId && t->holeId_ == hiId, "par escolhido selecionando as duas peças na lista");
       t->select(-1);
+      pump(80);
+      for (QWidget* w = t->applyBtn_; w; w = w->parentWidget())
+        if (auto* sa = qobject_cast<QScrollArea*>(w)) { sa->verticalScrollBar()->setValue(sa->verticalScrollBar()->maximum()); L.line(QString("painel rolado até Aplicar (%1)").arg(sa->verticalScrollBar()->maximum())); break; }
       shot("encaixes_par");
       MeshPtr before[2] = {doc_->part(lo)->mesh, doc_->part(hi)->mesh};
       t->apply();

@@ -728,6 +728,21 @@ QWidget* ConnectorTool::createPanel() {
   auto* c1 = new Card("Formato e tamanho", "settings");
   shape_ = new Segmented({"Cilindro", "Quadrado", "Hexág.", "Cônico", "Esfera"});
   shape_->setToolTip("Formato do encaixe (vale para o selecionado e para os próximos)");
+  {  // 3 + 2 botões em grade: cabem por inteiro com qualquer fonte do sistema
+    delete shape_->layout();
+    auto* g = new QGridLayout(shape_);
+    g->setContentsMargins(0, 0, 0, 0);
+    g->setSpacing(4);
+    const char* full[] = {"Cilindro", "Quadrado", "Hexágono", "Cônico", "Esfera"};
+    for (int i = 0; i < 5; ++i) {
+      auto* b = shape_->button(i);
+      b->setText(full[i]);
+      b->setStyleSheet("QToolButton{border-radius:8px;}");
+      b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+      if (i < 3) g->addWidget(b, 0, i * 2, 1, 2);
+      else g->addWidget(b, 1, (i - 3) * 3, 1, 3);
+    }
+  }
   c1->body()->addWidget(shape_);
   auto* pre = new QHBoxLayout;
   pre->setSpacing(4);
