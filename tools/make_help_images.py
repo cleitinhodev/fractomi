@@ -20,7 +20,7 @@ def main():
         im = Image.open(c[-1]).convert("RGB")
         w = 720 if im.width > 900 else im.width
         im = im.resize((w, round(im.height * w / im.width)), Image.LANCZOS)
-        q = im.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+        q = im.quantize(colors=256, method=Image.Quantize.FASTOCTREE, kmeans=2, dither=Image.Dither.FLOYDSTEINBERG)
         fn = os.path.join(OUT, name + ".png")
         q.save(fn, optimize=True)
         total += os.path.getsize(fn)

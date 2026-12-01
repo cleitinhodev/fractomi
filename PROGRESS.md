@@ -1,4 +1,4 @@
-# Recorte3D v3 (C++20 / Qt 6 / Manifold) — progresso
+# Fractomi (antigo Recorte3D) — C++20 / Qt 6 / Manifold — progresso
 
 ## Estado
 - [x] Núcleo geométrico `src/core` (r3dcore): malha, solda, verificação/reparo, BVH, primitivas,
@@ -7,7 +7,7 @@
       importação STL/OBJ/PLY/3MF/GLB/GLTF/FBX, exportação STL bin/ascii, OBJ, PLY, 3MF, GLB.
 - [x] Testes `tests/test_core.cpp` (90 verificações passando no Linux).
 - [x] App Qt (tema, viewport OpenGL, 11 ferramentas, painéis, exportação, ajuda, autoteste `--autotest dir`)
-- [x] Autoteste Xvfb: 24 capturas, 0 falhas (`xvfb-run -a ./bld-linux/Recorte3D --autotest /tmp/at`)
+- [x] Autoteste Xvfb: 24 capturas, 0 falhas (`xvfb-run -a ./bld-linux/Fractomi --autotest /tmp/at`)
 - [x] Build Windows (mingw + Qt 6.8.2 mingw_64 em /workspace/qt-win); autoteste sob wine: 0 falhas
 - [x] Capturas Xvfb, teste wine, pacote em /workspace/recorte3d-entrega/v3 (zip Windows ~14 MB)
 
@@ -16,8 +16,9 @@
     ./bld-linux/r3dtests
 
 ## Windows (cruzado)
+    export QT_WIN_DIR=/workspace/qt-win/6.8.2/mingw_64
     cmake -S . -B bld-win -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw64.cmake \
-      -DCMAKE_PREFIX_PATH=/workspace/qt-win/6.8.2/mingw_64 -DQT_HOST_PATH=/usr -DQT_HOST_PATH_CMAKE_DIR=/usr/lib/x86_64-linux-gnu/cmake -DR3D_PAR=OFF -DR3D_BUILD_TESTS=ON
+      -DCMAKE_PREFIX_PATH=$QT_WIN_DIR -DQT_HOST_PATH=/usr -DQT_HOST_PATH_CMAKE_DIR=/usr/lib/x86_64-linux-gnu/cmake -DR3D_PAR=OFF -DR3D_BUILD_TESTS=ON
     ninja -C bld-win
 
 ## v3.1 — encaixes editáveis (dez/2026)
@@ -35,3 +36,19 @@
 - [x] Windows (mingw) sob wine: 112 testes ok, autoteste 0 falhas, abertura normal ok.
 - [x] Entrega: /workspace/recorte3d-entrega/v3/Recorte3D-v3.1-Windows-x64.zip (~14 MB), -Linux-x64.tar.gz,
       -codigo-fonte.zip, capturas-v3.1/.
+
+## Fractomi 1.0.0 (dez/2026)
+- [x] Renomeado para **Fractomi** (alvo CMake, Fractomi.exe, título, QSettings org/app com migração do Recorte3D,
+      cabeçalhos dos exportadores, LEIA-ME, .desktop). Nomes internos (r3dcore, namespace r3d) mantidos.
+- [x] Ícone: `tools/make_icons.py` (remove fundo branco/escuro, gera PNG 16–1024, .ico multi-tamanho, favicons).
+      **Ícone atual é PROVISÓRIO** (cubo hexagonal neon desenhado); falta a imagem original do usuário em
+      `resources/icon/fractomi-source.png` → rodar o script, recompilar, reempacotar.
+- [x] Versão 1.0.0 no app e no VERSIONINFO do .exe (`resources/fractomi.rc.in`); AppUserModelID no Windows.
+- [x] Efeitos neon (`src/app/Neon.*`): linha/título animados, halo da ferramenta, barra de progresso, coração,
+      logo animado; fundo gradiente opcional. Preferências: efeitos on/off, reduzir animações (sem timer quando off).
+- [x] Ajuda = tutorial completo (22 seções, 17 imagens, busca, Anterior/Próximo); abre na seção da ferramenta ativa.
+- [x] Botão ♥ → janela Apoie/Sobre (Site, Doar, GitHub, “Desenvolvido por: CleitinhoDEV”, versão).
+- [x] Testes: núcleo 112 ok (Linux e wine); autoteste 42 ok, 0 falhas (Xvfb e wine).
+- [x] LICENSE (MIT), LICENSES/ de terceiros, .gitignore, README.md com capturas em docs/images/.
+- [x] Pacotes: /workspace/fractomi-entrega/Fractomi-1.0.0-Windows-x64.zip (~15 MB) e -Linux-x64.tar.gz.
+- [ ] Publicar no GitHub (cleitinhodev/fractomi) e release v1.0.0 — aguardando o ícone original.

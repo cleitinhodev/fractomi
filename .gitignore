@@ -1,2 +1,27 @@
+# builds
 bld-*/
+build*/
+out/
+cmake-build-*/
+CMakeUserPresets.json
+# binários e pacotes
+*.exe
+*.dll
+*.so
+*.so.*
+*.a
+*.lib
+*.obj
+*.o
+*.zip
+*.tar.gz
+*.7z
+# arquivos gerados pelo autoteste
+autotest-out/
+# editores / sistema
 *.user
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+__pycache__/

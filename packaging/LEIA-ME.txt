@@ -1,0 +1,71 @@
+FRACTOMI 1.0.0 — corte, encaixes e preparo de modelos 3D para impressão
+=======================================================================
+Desenvolvido por: CleitinhoDEV
+Site: https://www.bugzinho.com/   ·   Apoie: https://www.bugzinho.com/donate
+Projeto: https://github.com/cleitinhodev/fractomi
+
+COMO ABRIR
+  Windows: extraia a pasta inteira e dê dois cliques em Fractomi.exe (não precisa instalar).
+  Linux:   ./Fractomi  (precisa do Qt 6.8: sudo apt install libqt6widgets6 libqt6openglwidgets6 libqt6svg6 libtbb12)
+  Requer placa de vídeo com OpenGL 3.3 (praticamente qualquer PC de 2012 para cá).
+  Ao abrir, um boneco de exemplo é carregado para você testar.
+  A ajuda completa (tutorial com imagens e busca) abre com F1 ou no botão "?".
+
+PRIMEIROS PASSOS
+  1. Abrir (Ctrl+O) ou arraste STL/OBJ/PLY/3MF/GLB/GLTF/FBX para a janela.
+  2. Escolha a ferramenta na barra da esquerda. O painel da direita mostra as opções;
+     a barra de baixo mostra o que cada botão do mouse faz naquela ferramenta.
+  3. Exportar (Ctrl+E): STL binário/ASCII, OBJ, PLY, 3MF, GLB — com opção
+     "Alta resolução" (aresta máxima) ou "Suavizada" (subdivisão).
+
+FERRAMENTAS (atalho)
+  V  Selecionar e mover — gizmo de mover/girar/escalar, G/R/S estilo Blender,
+     X/Y/Z trava o eixo e você digita o valor; Shift+D duplica, Del exclui, H esconde.
+  P  Corte por plano — clique na peça; arraste setas/anéis; cantos redimensionam;
+     losangos laranja curvam o corte em arco; Ctrl+clique alinha à superfície;
+     valores exatos no painel; "Afastar peças" separa as metades. Enter corta.
+  C  Corte circular / furo — cilindro ou esfera; ponto branco = raio,
+     losango = profundidade; "Atravessar a peça toda". Enter recorta.
+  L  Contorno na superfície — pontos ou laço livre desenhados SOBRE a malha;
+     só corta com o contorno fechado (clique no 1º ponto ou Enter).
+  B  Pincel de recorte — pinte a região (Ctrl apaga, Ctrl+roda ou [ ] muda o tamanho).
+  J  Encaixes (pinos e furos) — veja ENCAIXES abaixo.
+  O  Booleanas — unir, subtrair, interseção entre peças.
+  K  Esculpir — desenhar, inflar, suavizar, achatar, puxar, beliscar (teclas 1–6).
+  M  Malha — subdividir, alta resolução, suavizar, inverter normais, separar/juntar.
+  Q  Verificar e reparar — mostra se a peça está estanque e repara.
+  T  Medir — distância entre dois pontos e dimensões da peça.
+  Esc volta para Selecionar. Ctrl+Z / Ctrl+Shift+Z desfazem/refazem (60 passos).
+
+ENCAIXES
+  1. Corte a peça. As duas metades ficam no mesmo lugar.
+  2. Na lista de peças, clique no OLHO da metade da frente para escondê-la.
+  3. Encaixes (J): clique na face cortada. O encaixe aparece alinhado; clique de novo
+     para pôr outro.
+  4. Ajuste pelas alças, por G/R/S (+ X/Y/Z, digite o valor, Enter) ou pelo painel
+     (cilindro, quadrado, hexágono, cônico, esfera; ⌀ rápido; acima/abaixo da face).
+  5. Aplicar: "Par de peças" (pino numa, furo com folga na outra — padrão 0,20 mm;
+     ou "Pino solto") ou "Livre" (unir, furo ou peça separada numa peça só).
+  Folga sugerida: 0,15–0,25 mm (FDM) / 0,05–0,1 mm (resina).
+
+NAVEGAÇÃO (padrão; troque em "Navegação" no topo: Blender, Maya, ZBrush)
+  Botão direito arrastar ... girar em volta do ponto sob o cursor
+  Botão do meio arrastar ... mover a vista
+  Roda .................... zoom em direção ao cursor
+  Alt + botão esquerdo .... girar (para quem não tem botão do meio)
+  F / Home ................ enquadrar seleção / ver tudo
+  1, 3, 7 (Ctrl inverte) .. frente, direita, topo;  5 = perspectiva/ortográfica
+
+APARÊNCIA E DESEMPENHO
+  Botão ⚙ (Preferências): "Efeitos neon e animações" liga/desliga gradientes,
+  brilhos e animações (desligado = nenhum temporizador de animação rodando);
+  "Reduzir animações" mantém o visual sem movimento; "Fundo gradiente neon".
+  Em PCs mais fracos, desligue os efeitos.
+
+APOIE ♥
+  O botão de coração no canto superior direito abre a janela Apoie/Sobre com os
+  links do site, de doação e do projeto.
+
+LICENÇA
+  Fractomi: MIT (LICENSE.txt). Componentes de terceiros (Qt — LGPL v3, Manifold,
+  GLM, miniz, ufbx, runtime MinGW): veja a pasta LICENSES.
