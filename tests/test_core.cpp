@@ -6,6 +6,8 @@
 #include "core/Bvh.h"
 #include "core/Connectors.h"
 #include "core/Cuts.h"
+#include "core/FileNames.h"
+#include "core/Project.h"
 #include "core/IO.h"
 #include "core/MeshOps.h"
 #include "core/Prims.h"
@@ -288,6 +290,82 @@ int main() {
       std::printf("  %-4s %s %8zu bytes ok\n", io::formatExt(f), f == F::StlAscii ? "ascii" : "     ", bytes.size());
     }
     CHECK(!io::importBytes("lixo", "stl", "x").ok, "rejeita arquivo inválido");
+  }
+
+  std::printf("== nomes de arquivo (exportação em lote)\n");
+  {
+    using namespace names;
+    CHECK(sanitize("Braço <esq>: v2?") == "Braço _esq__ v2_", "%s", sanitize("Braço <esq>: v2?").c_str());
+    CHECK(sanitize("a/b\\c|d*e\"f") == "a_b_c_d_e_f", "barras e símbolos");
+    CHECK(sanitize(std::string("tab\there\x01")) == "tab_here_", "controle");
+    CHECK(sanitize("  peça final.  . ") == "peça final", "espaços/pontos no fim: [%s]", sanitize("  peça final.  . ").c_str());
+    CHECK(sanitize("CON") == "_CON" && sanitize("nul") == "_nul" && sanitize("com3") == "_com3" && sanitize("LPT9") == "_LPT9", "reservados");
+    CHECK(sanitize("con.stl") == "_con.stl" && sanitize("Console") == "Console" && sanitize("COM10") == "COM10", "reservados com extensão / parecidos");
+    CHECK(sanitize("") == "peca" && sanitize("   ") == "peca" && sanitize("???") == "peca" && sanitize("...") == "peca", "vazio");
+    CHECK(sanitize("", "Pasta") == "Pasta", "fallback");
+    std::string longName(300, 'x');
+    longName += "ção";
+    CHECK(sanitize(longName).size() <= 120, "limite de tamanho");
+    std::string cut = sanitize(std::string(119, 'a') + "ç");  // ç = 2 bytes: não pode partir ao meio
+    CHECK(cut.size() == 119, "corta sem partir UTF-8 (%zu)", cut.size());
+    std::set<std::string> used;
+    CHECK(uniqueName("Peça", "stl", used) == "Peça.stl", "único 1");
+    CHECK(uniqueName("Peça", "stl", used) == "Peça (2).stl", "duplicado 2");
+    CHECK(uniqueName("peça", "stl", used) == "peça (3).stl", "duplicado sem diferenciar maiúsculas");
+    CHECK(uniqueName("Outra", "", used) == "Outra" && uniqueName("OUTRA", "", used) == "OUTRA (2)", "pastas");
+  }
+  std::printf("== projeto (.fractomi)\n");
+  {
+    project::Data d;
+    d.meta["app"] = "Fractomi teste";
+    d.folders.push_back({7, "Braços", 0, 0, true, false, true});
+    d.folders.push_back({8, "Mão <dir>", 7, 1, false, true, false});
+    d.parts.push_back({1, "Corpo", 0xff3366ccu, 0, 1, true, false, share(doll)});
+    d.parts.push_back({2, "Cubo", 0x80112233u, 8, 0, false, true, share(prims::box(vec3(10)))});
+    ConnObj c;
+    c.pos = vec3(1, 2, 3);
+    c.shape = ConnShape::Hex;
+    c.sizeX = 7.5f;
+    c.rot = mat3(glm::rotate(mat4(1), 0.5f, vec3(0, 0, 1)));
+    d.connectors.push_back(c);
+    for (bool z : {true, false}) {
+      std::string bytes, err;
+      double t1 = now();
+      CHECK(project::save(d, bytes, &err, z), "salvar %s", err.c_str());
+      project::Data e;
+      CHECK(project::load(bytes, e, &err), "abrir %s", err.c_str());
+      std::printf("  projeto %s: %zu bytes, ida e volta em %.0f ms\n", z ? "compactado" : "bruto   ", bytes.size(), (now() - t1) * 1000);
+      CHECK(e.parts.size() == 2 && e.folders.size() == 2 && e.connectors.size() == 1, "contagens");
+      if (e.parts.size() == 2 && e.folders.size() == 2 && e.connectors.size() == 1) {
+        CHECK(e.parts[0].mesh->V == doll.V && e.parts[0].mesh->F == doll.F, "malha idêntica");
+        CHECK(e.parts[1].name == "Cubo" && e.parts[1].rgba == 0x80112233u && e.parts[1].folder == 8 && !e.parts[1].visible && e.parts[1].locked, "atributos da peça");
+        CHECK(e.folders[1].name == "Mão <dir>" && e.folders[1].parent == 7 && !e.folders[1].visible && e.folders[1].locked && e.folders[0].collapsed, "pastas");
+        CHECK(e.connectors[0].shape == ConnShape::Hex && e.connectors[0].sizeX == 7.5f && e.connectors[0].pos == c.pos && e.connectors[0].rot == c.rot, "encaixe");
+        CHECK(e.meta["app"] == "Fractomi teste", "metadados");
+      }
+      if (z) {
+        std::string bad = bytes;
+        bad[bad.size() / 2] ^= 0x5a;
+        project::Data x;
+        CHECK(!project::load(bad, x, &err), "detecta corrupção");
+        CHECK(!project::load(bytes.substr(0, bytes.size() / 3), x, &err), "detecta arquivo truncado");
+        std::string newer = bytes;
+        newer[8] = 99;
+        CHECK(!project::load(newer, x, &err) && err.find("mais nova") != std::string::npos, "recusa versão futura");
+      }
+    }
+    project::Data x;
+    CHECK(!project::load("solid stl", x), "rejeita arquivo que não é projeto");
+    project::Data cyc;  // pasta-mãe inexistente e ciclo são corrigidos
+    cyc.folders = {{1, "a", 2, 0}, {2, "b", 1, 0}, {3, "c", 99, 0}};
+    cyc.parts.push_back({1, "p", 0, 42, 0, true, false, share(prims::box(vec3(1)))});
+    std::string b2;
+    project::save(cyc, b2);
+    project::load(b2, x);
+    bool rootOk = x.parts.size() == 1 && x.parts[0].folder == 0;
+    int roots = 0;
+    for (auto& f : x.folders) roots += f.parent == 0;
+    CHECK(rootOk && roots >= 2, "referências inválidas vão para a raiz (%d)", roots);
   }
   std::printf("\n%d ok, %d falhas (%.1f s)\n", passes, fails, now() - t0);
   return fails ? 1 : 0;

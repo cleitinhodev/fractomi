@@ -52,3 +52,15 @@
 - [x] LICENSE (MIT), LICENSES/ de terceiros, .gitignore, README.md com capturas em docs/images/.
 - [x] Pacotes: /workspace/fractomi-entrega/Fractomi-1.0.0-Windows-x64.zip (~15 MB) e -Linux-x64.tar.gz.
 - [x] Publicado: https://github.com/cleitinhodev/fractomi — release v1.0.0.
+
+## v1.1.0 (branch `v1.1.0`, dez/2026) — em andamento
+Regras: trabalhar só neste branch; não mexer em main, tags existentes nem no release v1.0.0; sem force-push.
+- [x] Núcleo: `core/FileNames` (nomes seguros p/ Windows, únicos) e `core/Project` (.fractomi versionado,
+      blocos, zlib, CRC) + testes (147 ok).
+- [ ] Documento: pastas, ordem, bloqueio, visibilidade herdada; projeto ↔ documento; desfazer inclui árvore
+- [ ] Painel de camadas em árvore (arrastar/soltar, pastas, renomear, recolher, cadeado, olho)
+- [ ] Arquivo: Novo/Abrir projeto/Salvar/Salvar como/Recentes, Ctrl+N/O/S/Shift+S, aviso de alterações
+- [ ] Exportação em lote (um arquivo por camada, subpastas, relatório)
+- [ ] Painel direito volta ao topo ao trocar de ferramenta
+- [ ] Destaque da ferramenta: animação suave (QVariantAnimation 200 ms OutCubic), sem fantasma
+- [ ] Ajuda, README, versão 1.1.0, autotestes, Linux + wine, pacote, pre-release v1.1.0

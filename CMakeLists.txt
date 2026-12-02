@@ -30,6 +30,7 @@ add_library(r3dcore STATIC
   src/core/Mesh.cpp src/core/MeshOps.cpp src/core/Repair.cpp src/core/Bvh.cpp src/core/Prims.cpp
   src/core/Bool.cpp src/core/SurfaceCut.cpp src/core/Cuts.cpp src/core/Connectors.cpp
   src/core/Subdivide.cpp src/core/Sculpt.cpp src/core/IO.cpp src/core/Sample.cpp
+  src/core/FileNames.cpp src/core/Project.cpp
   third_party/miniz/miniz.c third_party/ufbx/ufbx.c)
 target_include_directories(r3dcore PUBLIC src third_party ${GLM_INCLUDE} PRIVATE third_party/miniz third_party/ufbx)
 target_compile_definitions(r3dcore PUBLIC GLM_FORCE_XYZW_ONLY GLM_ENABLE_EXPERIMENTAL)
