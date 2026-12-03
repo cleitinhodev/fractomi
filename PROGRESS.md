@@ -57,10 +57,13 @@
 Regras: trabalhar só neste branch; não mexer em main, tags existentes nem no release v1.0.0; sem force-push.
 - [x] Núcleo: `core/FileNames` (nomes seguros p/ Windows, únicos) e `core/Project` (.fractomi versionado,
       blocos, zlib, CRC) + testes (147 ok).
-- [ ] Documento: pastas, ordem, bloqueio, visibilidade herdada; projeto ↔ documento; desfazer inclui árvore
-- [ ] Painel de camadas em árvore (arrastar/soltar, pastas, renomear, recolher, cadeado, olho)
-- [ ] Arquivo: Novo/Abrir projeto/Salvar/Salvar como/Recentes, Ctrl+N/O/S/Shift+S, aviso de alterações
-- [ ] Exportação em lote (um arquivo por camada, subpastas, relatório)
-- [ ] Painel direito volta ao topo ao trocar de ferramenta
-- [ ] Destaque da ferramenta: animação suave (QVariantAnimation 200 ms OutCubic), sem fantasma
-- [ ] Ajuda, README, versão 1.1.0, autotestes, Linux + wine, pacote, pre-release v1.1.0
+- [x] Documento: pastas, ordem, bloqueio, visibilidade herdada; projeto ↔ documento; desfazer inclui árvore
+      (visibilidade/bloqueio não são passos de desfazer, como já era o olho na 1.0).
+- [x] Painel de camadas em árvore (arrastar/soltar, pastas, subpastas, F2, recolher, cadeado, olho, Ctrl+G, Subir/Descer, Mover para).
+- [x] Arquivo: Novo/Abrir/Abrir recente/Salvar/Salvar como, Ctrl+N/O/S/Shift+S, aviso de alterações (● no título).
+- [x] Exportação em lote (Ctrl+Shift+E): nomes seguros, subpastas, não sobrescrever, prévia, relatório; subpastas existentes reaproveitadas.
+- [x] Painel direito volta ao topo ao trocar de ferramenta (11 ferramentas testadas).
+- [x] Destaque da ferramenta: QVariantAnimation 200 ms OutCubic, redireciona do ponto atual, reduzido = pula; sem fundo :checked.
+- [x] Ajuda (seção Camadas e pastas reescrita, nova seção Projetos, lote em Exportar, atalhos; 23 seções, 19 imagens), README, LEIA-ME, versão 1.1.0.
+- [x] Autoteste Linux: 57 verificações, 0 falhas (seção 12 nova); núcleo 147 ok.
+- [ ] Windows + wine, pacote, push do branch, pre-release v1.1.0

@@ -16,4 +16,6 @@
   <file alias="medir.png">help/medir.png</file>
   <file alias="selecao.png">help/selecao.png</file>
   <file alias="exportar.png">help/exportar.png</file>
+  <file alias="camadas.png">help/camadas.png</file>
+  <file alias="exportar_lote.png">help/exportar_lote.png</file>
 </qresource></RCC>

@@ -53,6 +53,27 @@ para booleanas robustas e garante que **toda peça cortada sai estanque** (fecha
 
 Todas as versões: **[Releases](https://github.com/cleitinhodev/fractomi/releases)**.
 
+> 🧪 **Versão de teste 1.1.0** (pré-lançamento): [`Fractomi-1.1.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v1.1.0/Fractomi-1.1.0-Windows-x64.zip)
+> — projetos `.fractomi`, camadas com pastas e bloqueio, exportação em lote. Veja [Novidades da 1.1.0](#-novidades-da-110).
+
+## 🆕 Novidades da 1.1.0
+
+- **Projetos `.fractomi`**: Salvar (Ctrl+S), Salvar como (Ctrl+Shift+S), Abrir (Ctrl+O), Novo (Ctrl+N) e **Abrir recente**. O projeto guarda
+  peças e malhas, cores, a árvore de camadas (pastas, ordem, visibilidade, bloqueio), encaixes ainda não aplicados, seleção e câmera.
+  Formato versionado, compactado, com verificação de integridade e gravação segura; o programa avisa sobre alterações não salvas.
+- **Camadas estilo Blender/Photoshop**: arrastar e soltar para reordenar, **pastas** (com subpastas, recolher, renomear com F2, Ctrl+G
+  agrupa a seleção) e **bloqueio** por camada e por pasta — a peça bloqueada continua visível, mas não é selecionada nem editada.
+  Esconder/bloquear uma pasta vale para tudo dentro dela.
+- **Exportação em lote**: um arquivo por camada, com o nome da camada (ajustado para valer no Windows), pastas viram subpastas,
+  opção de não sobrescrever, prévia dos nomes, alta resolução e relatório no fim.
+- O painel da direita **volta ao topo** ao trocar de ferramenta.
+- O destaque da ferramenta ativa na barra da esquerda **desliza suavemente** (sem rastro ou “fantasma”); com animações reduzidas ou
+  desligadas ele pula direto.
+
+| | |
+|---|---|
+| ![Camadas com pastas e bloqueio](docs/images/camadas.png) <br> **Camadas com pastas e bloqueio** | ![Exportação em lote](docs/images/exportar-lote.png) <br> **Exportação em lote com prévia dos nomes** |
+
 ## 🚀 Recursos
 
 - **Corte por plano** reto ou **curvado (arco)**, com gizmo, alça de rotação e prévia ao vivo.
@@ -67,12 +88,13 @@ Todas as versões: **[Releases](https://github.com/cleitinhodev/fractomi/release
 - **Verificar e reparar**: buracos, normais invertidas, arestas não-manifold, triângulos degenerados, partes soltas — reparo automático e soldar vértices.
 - **Medir**: distância entre dois pontos e dimensões da peça.
 - **Transformar**: gizmo mover/girar/escalar + atalhos estilo Blender **G / R / S** com trava de eixo **X / Y / Z** e valores digitados.
-- **Peças e camadas**: lista com visibilidade, cores, duplicar, renomear, isolar; modos de vista Sólido, Arestas e Raio-X.
-- **Importa** STL, OBJ, PLY, 3MF, GLB/GLTF e FBX — **exporta** STL (binário/ASCII), OBJ, PLY, 3MF e GLB, com opção de alta resolução.
+- **Camadas e pastas**: arrastar e soltar, pastas e subpastas, bloqueio, visibilidade, cores, duplicar, renomear, isolar; modos de vista Sólido, Arestas e Raio-X.
+- **Projetos `.fractomi`**: salve e reabra o trabalho inteiro (peças, camadas, encaixes, câmera), com arquivos recentes.
+- **Importa** STL, OBJ, PLY, 3MF, GLB/GLTF e FBX — **exporta** STL (binário/ASCII), OBJ, PLY, 3MF e GLB, com opção de alta resolução e **exportação em lote** (um arquivo por camada, com subpastas).
 - **Navegação** com presets (Fractomi, Blender, Maya, ZBrush), inércia e órbita em torno do cursor.
 - **Desfazer/refazer** completo.
 - **Visual neon** em gradiente azul → violeta com animações — que podem ser **desligadas** ou **reduzidas** em Preferências (sem nenhum custo de CPU quando desligadas).
-- **Tutorial completo embutido** (F1), com 22 seções, imagens e **busca**.
+- **Tutorial completo embutido** (F1), com 23 seções, imagens e **busca**.
 
 ## 🖼️ Capturas de tela
 
@@ -131,7 +153,10 @@ Todas as versões: **[Releases](https://github.com/cleitinhodev/fractomi/release
 | `O` | Booleanas | `K` | Esculpir |
 | `M` | Malha | `Q` | Verificar e reparar |
 | `T` | Medir | `Esc` | Voltar a Selecionar / cancelar |
-| `Ctrl+O` | Abrir | `Ctrl+E` | Exportar |
+| `Ctrl+O` | Abrir projeto ou modelo | `Ctrl+E` | Exportar |
+| `Ctrl+S` | Salvar projeto | `Ctrl+Shift+S` | Salvar como |
+| `Ctrl+N` | Novo projeto | `Ctrl+Shift+E` | Exportar em lote |
+| `Ctrl+G` | Agrupar seleção em pasta | `F2` | Renomear camada ou pasta |
 | `Ctrl+Z` | Desfazer | `Ctrl+Shift+Z` / `Ctrl+Y` | Refazer |
 | `F1` | Ajuda / tutorial | `Enter` | Aplicar a ferramenta |
 | `G` / `R` / `S` | Mover / girar / escalar | `X` `Y` `Z` | Travar eixo (durante G/R/S) |
@@ -259,9 +284,10 @@ Dentro do programa, clique no **♥** no canto superior direito.
 **Fractomi** is a free, offline desktop app for 3D printing: split large models into parts (straight or
 **curved plane cuts**, circular cuts, **surface contour** and **brush** cuts), add **editable connectors**
 (pins and holes with proper clearance, paired, free or loose-pin), run **boolean** operations, **sculpt**,
-**check & repair** meshes, measure and **export** (STL/OBJ/PLY/3MF/GLB). Every cut part comes out watertight.
+**check & repair** meshes, measure and **export** (STL/OBJ/PLY/3MF/GLB). Version 1.1.0 (pre-release) adds `.fractomi`
+project files, a layer tree with folders, drag & drop and locking, and batch export (one file per layer, with subfolders). Every cut part comes out watertight.
 It is written in C++20 with Qt 6/OpenGL and the Manifold geometry kernel. The UI and the built-in
-tutorial (F1, searchable, 22 sections) are in Portuguese; the neon animated look can be turned off in Preferences.
+tutorial (F1, searchable, 23 sections) are in Portuguese; the neon animated look can be turned off in Preferences.
 
 - **Download:** see [Releases](https://github.com/cleitinhodev/fractomi/releases) — Windows x64 zip (portable) and Linux x64 tar.gz.
 - **Build:** `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && ninja -C build` (Qt 6.5+, C++20). See [Compilar](#-compilar).

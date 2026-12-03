@@ -22,6 +22,8 @@ como pino solto ou livres numa peça só.</li>
 <li><b>Booleanas</b> (unir, subtrair, interseção), <b>escultura</b> com 6 pincéis, <b>subdivisão</b> e alta resolução.</li>
 <li><b>Verificar e reparar</b> malhas (buracos, normais invertidas, vértices soltos) e <b>medir</b> distâncias.</li>
 <li>Importa STL, OBJ, PLY, 3MF, GLB/GLTF e FBX; exporta STL, OBJ, PLY, 3MF e GLB.</li>
+<li><b>Camadas com pastas</b>, arrastar e soltar e <b>bloqueio</b>; <b>projetos .fractomi</b> que guardam tudo; exportação
+<b>em lote</b> (um arquivo por camada, com subpastas).</li>
 </ul>
 <h3>Primeiros 60 segundos</h3>
 <ol>
@@ -37,7 +39,9 @@ como pino solto ou livres numa peça só.</li>
 )" IMG("interface", "Janela principal: ferramentas à esquerda, vista 3D no centro, painel e lista de peças à direita.") R"(
 <h3>Barra superior</h3>
 <ul>
-<li><b>Abrir</b>, <b>Exemplo</b> e <b>Exportar</b>; <b>desfazer/refazer</b> (o texto da dica mostra o que será desfeito).</li>
+<li><b>Arquivo</b> (menu com Novo, Abrir, Abrir recente, Salvar, Salvar como, Importar, Exportar, Exportar em lote e Sair),
+<b>Abrir</b>, <b>Salvar</b>, <b>Exemplo</b> e <b>Exportar</b>; <b>desfazer/refazer</b> (o texto da dica mostra o que será desfeito).</li>
+<li>O título da janela mostra o nome do projeto; um <b>●</b> antes do nome indica alterações ainda não salvas.</li>
 <li><b>Sólido / Arestas / Raio-X</b>: modo de exibição. Raio-X deixa as peças translúcidas para ver por dentro.</li>
 <li><b>Navegação</b>: escolha o estilo de mouse que você já conhece (Fractomi, Blender, Maya, ZBrush).</li>
 <li>⚙️ <b>Preferências</b>, ❔ <b>Ajuda</b> (F1) e ❤️ <b>Apoie / Sobre</b>.</li>
@@ -47,7 +51,8 @@ como pino solto ou livres numa peça só.</li>
 atalho e uma dica. <b>Esc</b> sempre volta para Selecionar.</p>
 <h3>Painel da direita</h3>
 <p>Mostra as opções da ferramenta ativa em <b>cartões</b>. Campos numéricos aceitam digitação (Enter confirma) e
-roda do mouse. Embaixo fica a lista de <b>Peças</b> (veja a seção Peças e camadas).</p>
+roda do mouse. Ao trocar de ferramenta o painel <b>volta sempre ao topo</b>. Embaixo fica o painel de <b>Camadas</b>
+(veja a seção Camadas e pastas).</p>
 <h3>Vista 3D</h3>
 <ul>
 <li><b>Cubo de vista</b> no canto: clique numa face, aresta ou canto para olhar daquela direção.</li>
@@ -90,7 +95,8 @@ total de peças e triângulos.</p>
 {"import", "Importar modelos", "open", R"(
 <h1>Importar modelos</h1>
 <ul>
-<li><b>Abrir</b> (<b>Ctrl+O</b>) ou <b>arraste</b> arquivos para a janela. Dá para abrir vários de uma vez.</li>
+<li><b>Abrir</b> (<b>Ctrl+O</b>) ou <b>arraste</b> arquivos para a janela. Dá para abrir vários de uma vez.
+Um arquivo <b>.fractomi</b> abre como projeto (substitui o atual); modelos são <b>somados</b> à cena.</li>
 <li>Formatos: <b>STL</b> (binário e texto), <b>OBJ</b>, <b>PLY</b>, <b>3MF</b> (todas as peças), <b>GLB/GLTF</b> e <b>FBX</b>.</li>
 <li>Unidade: o Fractomi trabalha em <b>milímetros</b>, como os fatiadores. Se o modelo vier minúsculo ou gigante, selecione a peça e
 aperte <b>S</b>, digite o fator e <b>Enter</b> (ex.: <b>S 1000</b> para modelos feitos em metros, <b>S 25.4</b> para polegadas),
@@ -307,18 +313,66 @@ cubinhos escalam. O <b>snap</b> (Encaixe ao arrastar) arredonda para o passo esc
 <b>Centralizar</b> (X = 0, Y = 0) e <b>Espelhar X/Y/Z</b>.</p>
 )"},
 
-{"parts", "Peças e camadas", "layers", R"(
-<h1>Peças e camadas</h1>
-<p>A lista <b>Peças</b> (embaixo, à direita) mostra cada peça com cor, número de triângulos e se está <b>estanque</b>.</p>
+{"parts", "Camadas e pastas", "layers", R"(
+<h1>Camadas e pastas</h1>
+)" IMG("camadas", "Painel Camadas: pastas (com subpastas), peças bloqueadas (cadeado) e escondidas (olho).") R"(
+<p>O painel <b>Camadas</b> (embaixo, à direita) funciona como no Blender ou no Photoshop: cada peça é uma camada, com cor,
+número de triângulos e se está <b>estanque</b>; as camadas podem ser organizadas em <b>pastas</b>.</p>
+<h3>Selecionar, renomear, esconder</h3>
 <ul>
-<li><b>Clique</b> seleciona; <b>Ctrl/Shift+clique</b> seleciona várias. Duplo clique <b>renomeia</b>.</li>
-<li>O <b>olho</b> esconde/mostra a peça. Peças escondidas não recebem cliques na vista — é assim que se alcança a face de corte
+<li><b>Clique</b> seleciona; <b>Ctrl/Shift+clique</b> seleciona várias. Clicar numa <b>pasta</b> seleciona todas as peças dentro dela.</li>
+<li>Duplo clique ou )" K("F2") R"( <b>renomeia</b> a peça ou a pasta.</li>
+<li>O <b>olho</b> esconde/mostra. Peças escondidas não recebem cliques na vista — é assim que se alcança a face de corte
 para pôr encaixes.</li>
-<li>Botões do topo da lista: mostrar tudo, duplicar e excluir.</li>
-<li><b>Botão direito</b> numa peça: Enquadrar, Renomear, <b>Isolar</b> (esconde as outras), Mostrar todas, Verificar/reparar,
-Exportar seleção e Excluir.</li>
+<li>Botões do topo do painel: nova pasta, mostrar tudo, duplicar e excluir.</li>
 </ul>
-)"},
+<h3>Arrastar e soltar</h3>
+<ul>
+<li><b>Arraste</b> uma ou várias camadas para mudar a ordem, para <b>dentro</b> de uma pasta (solte sobre ela) ou para fora
+(solte entre itens da raiz). Pastas também podem ser arrastadas, inclusive para dentro de outras pastas.</li>
+<li>Cada arraste é um passo de desfazer (“Organizar camadas”).</li>
+<li>Sem mouse: botão direito → <b>Subir</b> / <b>Descer</b> ou <b>Mover para ▸</b> (escolhe a pasta de destino).</li>
+</ul>
+<h3>Pastas</h3>
+<ul>
+<li>)" K("Ctrl+G") R"( (ou botão direito → <b>Agrupar em pasta</b>) cria uma pasta com as peças selecionadas, no lugar delas.</li>
+<li>A setinha ao lado da pasta <b>recolhe/expande</b> o conteúdo.</li>
+<li><b>Esconder</b> ou <b>bloquear</b> uma pasta vale para tudo dentro dela (subpastas inclusive), sem perder o estado de cada
+peça: ao reexibir a pasta, o que estava escondido por conta própria continua escondido.</li>
+<li><b>Desfazer pasta</b> remove só a pasta (as peças sobem um nível); <b>Excluir pasta e conteúdo</b> apaga tudo
+(dá para desfazer com Ctrl+Z).</li>
+</ul>
+<h3>Bloqueio (cadeado)</h3>
+<ul>
+<li>Uma camada <b>bloqueada</b> continua visível, mas não pode ser selecionada, clicada na vista, movida, cortada nem editada.
+Ideal para usar uma peça de referência sem estragá-la.</li>
+<li>Clique no <b>cadeado</b> da linha (ou botão direito → Bloquear/Desbloquear). As linhas mostram “bloqueada” em laranja.</li>
+</ul>
+<h3>Menu do botão direito</h3>
+<p>Peça: Enquadrar, Renomear, Bloquear, <b>Isolar</b> (esconde as outras), Mostrar todas, Subir/Descer, Mover para, Agrupar em pasta,
+Verificar/reparar, Exportar seleção e Excluir. Pasta: Renomear, Nova subpasta, Esconder/Mostrar, Bloquear/Desbloquear, Recolher/Expandir, Selecionar o conteúdo, Isolar,
+Subir/Descer, Mover para, Exportar camadas, <b>Desfazer pasta</b> (mantém o conteúdo) e <b>Excluir pasta e conteúdo</b>.</p>
+)" TIP("Tudo isso (pastas, ordem, nomes, visibilidade e bloqueio) é guardado no projeto <b>.fractomi</b> — veja Projetos.")},
+
+{"project", "Projetos (.fractomi)", "save", R"(
+<h1>Projetos (.fractomi)</h1>
+<p>Um <b>projeto</b> guarda o trabalho inteiro para continuar depois: todas as peças com suas malhas, cores e nomes, a árvore de
+camadas (pastas, ordem, recolhidas, visibilidade e bloqueio), os encaixes ainda não aplicados, a seleção e a câmera.</p>
+<table class=grid>
+<tr><td>)" K("Ctrl+S") R"(</td><td><b>Salvar</b> (na primeira vez pergunta o nome)</td></tr>
+<tr><td>)" K("Ctrl+Shift+S") R"(</td><td><b>Salvar como…</b> (novo arquivo)</td></tr>
+<tr><td>)" K("Ctrl+O") R"(</td><td><b>Abrir</b> (projetos e modelos na mesma janela)</td></tr>
+<tr><td>)" K("Ctrl+N") R"(</td><td><b>Novo</b> projeto vazio</td></tr>
+</table>
+<ul>
+<li><b>Arquivo → Abrir recente</b> lista os 10 últimos projetos (com “Limpar lista”).</li>
+<li>Ao fechar o programa, criar um novo projeto ou abrir outro com alterações pendentes, o Fractomi pergunta:
+<b>Salvar</b>, <b>Não salvar</b> ou <b>Cancelar</b>.</li>
+<li>O arquivo é compactado, tem verificação de integridade (um arquivo corrompido é recusado sem mexer no que está aberto) e
+é gravado de forma segura: um arquivo temporário substitui o antigo só no fim, então uma queda de energia não destrói o projeto.</li>
+<li>O formato tem versão: projetos desta versão continuarão abrindo nas próximas.</li>
+</ul>
+)" TIP("Importar um STL/OBJ não muda o arquivo do projeto: as peças entram na cena e o projeto passa a ter alterações (●) até você salvar.")},
 
 {"export", "Exportar e alta resolução", "export", R"(
 <h1>Exportar e alta resolução</h1>
@@ -327,7 +381,8 @@ Exportar seleção e Excluir.</li>
 <li><b>Exportar</b> (Ctrl+E).</li>
 <li><b>Formato</b>: STL binário (recomendado para fatiadores), STL ASCII, OBJ, PLY binário, <b>3MF</b> (mm, várias peças num arquivo)
 ou GLB.</li>
-<li><b>O que exportar</b>: peças visíveis ou só as selecionadas; opção <b>Um arquivo por peça</b>.</li>
+<li><b>Modo</b>: <b>Arquivo único / seleção</b> (peças visíveis ou só as selecionadas, num arquivo só) ou
+<b>Em lote — um arquivo por camada</b> (veja abaixo).</li>
 <li><b>Resolução</b>:
  <ul>
  <li><b>Original</b>: exatamente a malha atual.</li>
@@ -336,6 +391,22 @@ ou GLB.</li>
  </ul>
  A janela mostra quantos triângulos o arquivo terá.</li>
 </ol>
+ <h3>Exportação em lote (um arquivo por camada)</h3>
+)" IMG("exportar_lote", "Exportação em lote: prévia dos nomes de arquivo e subpastas antes de gravar.") R"(
+<ol>
+<li><b>Arquivo → Exportar em lote…</b> (ou o modo <b>Em lote</b> na janela Exportar).</li>
+<li>Escolha o <b>formato</b>, quais <b>camadas</b> (todas, só visíveis ou só selecionadas) e a <b>resolução</b> (a alta resolução
+e a suavizada valem para cada arquivo).</li>
+<li><b>Pastas das camadas viram subpastas</b>: a árvore do painel Camadas é recriada no disco. Desligado, todos os arquivos vão
+para a mesma pasta.</li>
+<li><b>Não sobrescrever arquivos existentes</b>: em vez de substituir, grava “nome (2).stl”, “nome (3).stl”…</li>
+<li>A <b>prévia</b> mostra exatamente os nomes que serão gravados. Clique em <b>Exportar…</b> e escolha a pasta de destino.</li>
+<li>No fim aparece um <b>relatório</b>: quantos arquivos foram gravados, o que foi renomeado, eventuais erros e um botão
+<b>Abrir pasta</b>.</li>
+</ol>
+<p>Os nomes vêm dos nomes das camadas, ajustados para valer no Windows: caracteres proibidos (<b>&lt; &gt; : " / \ | ? *</b>) viram
+“_”, espaços e pontos no fim são removidos, nomes reservados (CON, PRN, AUX, NUL, COM1–9, LPT1–9) ganham “_” na frente, nomes
+vazios viram “peca” e nomes repetidos ganham “(2)”, “(3)”…</p>
 )" TIP("Para impressão em resina com superfícies curvas, “Suavizada” com 1 nível costuma bastar. Para FDM, “Original” quase sempre é suficiente.")},
 
 {"prefs", "Preferências e efeitos", "settings", R"(
@@ -368,7 +439,9 @@ coração pulsando. Desligue em computadores mais fracos: sem efeitos, <b>nenhum
 </table>
 <h3>Arquivo e edição</h3>
 <table class=grid>
-<tr><td>)" K("Ctrl+O") R"(</td><td>Abrir</td><td>)" K("Ctrl+E") R"(</td><td>Exportar</td></tr>
+<tr><td>)" K("Ctrl+O") R"(</td><td>Abrir projeto ou modelo</td><td>)" K("Ctrl+E") R"(</td><td>Exportar</td></tr>
+<tr><td>)" K("Ctrl+S") R"(</td><td>Salvar projeto</td><td>)" K("Ctrl+Shift+S") R"(</td><td>Salvar como</td></tr>
+<tr><td>)" K("Ctrl+N") R"(</td><td>Novo projeto</td><td>)" K("Ctrl+Shift+E") R"(</td><td>Exportar em lote</td></tr>
 <tr><td>)" K("Ctrl+Z") R"(</td><td>Desfazer</td><td>)" K("Ctrl+Shift+Z") R"( / )" K("Ctrl+Y") R"(</td><td>Refazer</td></tr>
 <tr><td>)" K("F1") R"(</td><td>Esta ajuda</td><td>)" K("Enter") R"(</td><td>Aplicar a ferramenta (cortar, recortar, aplicar)</td></tr>
 </table>
@@ -379,6 +452,11 @@ coração pulsando. Desligue em computadores mais fracos: sem efeitos, <b>nenhum
 <tr><td>)" K("H") R"(</td><td>Esconder seleção</td><td>)" K("Alt+H") R"(</td><td>Mostrar tudo</td></tr>
 <tr><td>)" K("Shift+D") R"(</td><td>Duplicar</td><td>)" K("Del") R"( / )" K("X") R"(</td><td>Excluir</td></tr>
 <tr><td>)" K("Shift") R"( + clique</td><td>Somar à seleção</td><td>)" K("Ctrl") R"( (arrastando)</td><td>Inverter o snap</td></tr>
+</table>
+<h3>Camadas</h3>
+<table class=grid>
+<tr><td>)" K("Ctrl+G") R"(</td><td>Agrupar seleção em pasta</td><td>)" K("F2") R"(</td><td>Renomear camada ou pasta</td></tr>
+<tr><td>Arrastar</td><td>Reordenar / mover para pasta</td><td>Cadeado / olho</td><td>Bloquear / esconder</td></tr>
 </table>
 <h3>Vista</h3>
 <table class=grid>

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Converte capturas do autoteste (--autotest DIR) nas imagens da Ajuda (resources/help/*.png).
-Uso: python3 tools/make_help_images.py DIR"""
+Uso: python3 tools/make_help_images.py DIR [nome ...]   (sem nomes: todas)"""
 import glob, os, sys
 from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -9,15 +9,23 @@ MAP = {"interface": "exemplo", "plano": "plano", "plano_curvo": "plano_curvo", "
        "contorno": "contorno", "contorno_braco": "contorno_braco", "pincel": "pincel",
        "encaixes_colocados": "encaixes_colocados", "encaixes_par": "encaixes_par", "encaixe_livre": "encaixe_livre",
        "booleanas": "booleanas", "esculpir": "esculpir", "malha": "malha", "verificar": "verificar",
-       "medir": "medir", "selecao": "selecao", "exportar": "exportar"}
+       "medir": "medir", "selecao": "selecao", "exportar": "exportar",
+       "camadas": "camadas_pastas", "exportar_lote": "exportar_lote"}
+# recortes (frações x0, y0, x1, y1 da captura) para destacar uma parte da janela
+CROP = {"camadas": (0.785, 0.475, 1.0, 0.965)}
 def main():
     d = sys.argv[1]
     os.makedirs(OUT, exist_ok=True)
     total = 0
+    only = set(sys.argv[2:])
     for name, cap in MAP.items():
+        if only and name not in only: continue
         c = sorted(glob.glob(os.path.join(d, f"[0-9][0-9]_{cap}.png")))
         if not c: print("FALTA", cap); continue
         im = Image.open(c[-1]).convert("RGB")
+        if name in CROP:
+            x0, y0, x1, y1 = CROP[name]
+            im = im.crop((round(x0 * im.width), round(y0 * im.height), round(x1 * im.width), round(y1 * im.height)))
         w = 720 if im.width > 900 else im.width
         im = im.resize((w, round(im.height * w / im.width)), Image.LANCZOS)
         q = im.quantize(colors=256, method=Image.Quantize.FASTOCTREE, kmeans=2, dither=Image.Dither.FLOYDSTEINBERG)

@@ -198,6 +198,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   sc(QKeySequence("Ctrl+Y"), [this] { if (!busy_) doc_->redo(); });
   sc(QKeySequence(Qt::Key_F1), [this] { showHelp(); });
   sc(QKeySequence("Ctrl+G"), [this] { groupSelection(); });
+  sc(QKeySequence("Ctrl+Shift+E"), [this] { if (!busy_ && doc_->count()) exportDialog(true); });
 
   connect(doc_, &Document::modifiedChanged, this, [this] { updateTitle(); });
   loadSettings();
@@ -268,7 +269,7 @@ QWidget* MainWindow::buildTopBar() {
       if (!f.isEmpty()) openFiles(f);
     });
     act("export", "Exportar…", "Ctrl+E", [this] { exportDialog(); });
-    act("files", "Exportar em lote (uma camada por arquivo)…", "", [this] { exportDialog(true); });
+    act("files", "Exportar em lote (uma camada por arquivo)…", "Ctrl+Shift+E", [this] { exportDialog(true); });
     m->addSeparator();
     act("x", "Sair", "", [this] { close(); });
     fileBtn->setMenu(m);

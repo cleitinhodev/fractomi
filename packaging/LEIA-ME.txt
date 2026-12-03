@@ -1,4 +1,4 @@
-FRACTOMI 1.0.0 — corte, encaixes e preparo de modelos 3D para impressão
+FRACTOMI 1.1.0 — corte, encaixes e preparo de modelos 3D para impressão
 =======================================================================
 Desenvolvido por: CleitinhoDEV
 Site: https://www.bugzinho.com/   ·   Apoie: https://www.bugzinho.com/donate
@@ -36,6 +36,16 @@ FERRAMENTAS (atalho)
   Q  Verificar e reparar — mostra se a peça está estanque e repara.
   T  Medir — distância entre dois pontos e dimensões da peça.
   Esc volta para Selecionar. Ctrl+Z / Ctrl+Shift+Z desfazem/refazem (60 passos).
+
+PROJETOS E CAMADAS (novo na 1.1.0)
+  Ctrl+S salva o projeto (.fractomi) com tudo: peças, cores, camadas, pastas,
+  bloqueios, encaixes pendentes e câmera. Ctrl+Shift+S = Salvar como, Ctrl+O abre,
+  Ctrl+N = novo; Arquivo > Abrir recente. O programa avisa antes de perder alterações.
+  Painel Camadas: arraste para reordenar ou colocar em pastas; Ctrl+G agrupa a
+  seleção numa pasta; F2 renomeia; o cadeado bloqueia (continua visível, mas não
+  seleciona nem edita). Esconder/bloquear uma pasta vale para o conteúdo.
+  Exportar em lote (Ctrl+Shift+E): um arquivo por camada com o nome dela,
+  pastas viram subpastas, prévia dos nomes e relatório no fim.
 
 ENCAIXES
   1. Corte a peça. As duas metades ficam no mesmo lugar.

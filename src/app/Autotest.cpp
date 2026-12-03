@@ -466,7 +466,7 @@ bool MainWindow::autotest(const QString& dir) {
     // ajuda
     showHelp("connectors");
     HelpWindow* hw = helpWindow();
-    L.check(hw && hw->isVisible() && hw->sectionCount() >= 22, QString("ajuda aberta com %1 seções").arg(hw ? hw->sectionCount() : 0));
+    L.check(hw && hw->isVisible() && hw->sectionCount() >= 23, QString("ajuda aberta com %1 seções").arg(hw ? hw->sectionCount() : 0));
     int missing = 0, imgs = 0;
     QRegularExpression re(":/help/([a-z_0-9]+)\\.png");
     for (auto& sec : helpSections())
