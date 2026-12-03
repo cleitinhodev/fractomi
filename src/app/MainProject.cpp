@@ -30,7 +30,6 @@ void MainWindow::updateTitle() {
   QString name = projectPath_.isEmpty() ? QString("Sem título") : QFileInfo(projectPath_).fileName();
   bool dirty = doc_->modified() && (doc_->count() > 0 || !projectPath_.isEmpty());
   setWindowTitle(QString("%1%2 — Fractomi %3").arg(dirty ? "● " : "", name, FRACTOMI_VERSION));
-  setWindowModified(dirty);
 }
 
 void MainWindow::addRecent(const QString& path) {

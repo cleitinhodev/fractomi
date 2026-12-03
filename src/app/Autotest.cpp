@@ -24,6 +24,11 @@
 #include "core/SurfaceCut.h"
 #include "core/Subdivide.h"
 #include "core/Bool.h"
+#include "core/Prims.h"
+#include "core/Project.h"
+#include "Layers.h"
+#include <QSplitter>
+#include <QTreeWidget>
 #include <QKeyEvent>
 #include <glm/gtx/euler_angles.hpp>
 
@@ -100,6 +105,22 @@ bool MainWindow::autotest(const QString& dir) {
     if (px.isNull() || px.size() != size() * px.devicePixelRatio()) px = grab();
     px.save(fn);
     L.line("captura: " + QFileInfo(fn).fileName());
+  };
+  auto grabWin = [&](QWidget* w, const QString& name) {
+    pump(250);
+    QString fn = QString("%1/%2_%3.png").arg(dir).arg(++shotN, 2, 10, QChar('0')).arg(name);
+    QWidget* top = w->window();
+    QPoint g = top->mapToGlobal(QPoint(0, 0));
+    QPixmap px = top->screen() ? top->screen()->grabWindow(0, g.x(), g.y(), top->width(), top->height()) : QPixmap();
+    if (px.isNull()) px = top->grab();
+    px.save(fn);
+    L.line("captura: " + QFileInfo(fn).fileName());
+  };
+  auto onModal = [&](std::function<void(QWidget*)> fn) {
+    QTimer::singleShot(900, this, [&, fn] {
+      if (QWidget* w = QApplication::activeModalWidget()) { fn(w); w->close(); }
+      else L.check(false, "janela modal não abriu");
+    });
   };
   auto proj = [&](vec3 p) {
     QPointF s;
@@ -442,22 +463,6 @@ bool MainWindow::autotest(const QString& dir) {
 
   // 9b. janelas: ajuda (tutorial), Apoie/Sobre, preferências e exportação — capturadas da tela real
   {
-    auto grabWin = [&](QWidget* w, const QString& name) {
-      pump(250);
-      QString fn = QString("%1/%2_%3.png").arg(dir).arg(++shotN, 2, 10, QChar('0')).arg(name);
-      QWidget* top = w->window();
-      QPoint g = top->mapToGlobal(QPoint(0, 0));
-      QPixmap px = top->screen() ? top->screen()->grabWindow(0, g.x(), g.y(), top->width(), top->height()) : QPixmap();
-      if (px.isNull()) px = top->grab();
-      px.save(fn);
-      L.line("captura: " + QFileInfo(fn).fileName());
-    };
-    auto onModal = [&](std::function<void(QWidget*)> fn) {
-      QTimer::singleShot(900, this, [&, fn] {
-        if (QWidget* w = QApplication::activeModalWidget()) { fn(w); w->close(); }
-        else L.check(false, "janela modal não abriu");
-      });
-    };
     // ajuda
     showHelp("connectors");
     HelpWindow* hw = helpWindow();
@@ -537,6 +542,258 @@ bool MainWindow::autotest(const QString& dir) {
     L.check(doc_->count() == 6 && allSolid(), QString("reimportar os 6 formatos: %1 peças estanques").arg(doc_->count()));
     vp_->frame(false, false);
     shot("reimportados");
+  }
+
+  // 12. v1.1.0 — camadas (pastas, ordem, bloqueio), projeto, exportação em lote, rolagem, destaque
+  {
+    L.line("== v1.1.0: camadas, projeto, lote, rolagem, destaque");
+    // --- bloqueio impede seleção na vista, mas a peça continua visível
+    fresh();
+    setTool("select");
+    vp_->viewFrom(vec3(0, -1, 0), false);
+    idle(200);
+    QPointF ctr = proj(doc_->part(0)->mesh->bbox().center());
+    doc_->clearSelection();
+    doc_->setLocked(0, true);
+    click(vp_, ctr);
+    bool lockedPick = doc_->selection().empty();
+    doc_->select(0);
+    bool lockedSel = doc_->selection().empty();
+    bool stillVisible = doc_->part(0)->visible;
+    doc_->setLocked(0, false);
+    click(vp_, ctr);
+    bool unlockedPick = doc_->isSelected(0);
+    L.check(lockedPick && lockedSel && stillVisible && unlockedPick,
+            QString("bloqueio: clique na vista ignora %1 · seleção recusada %2 · continua visível %3 · desbloqueada seleciona %4")
+                .arg(lockedPick).arg(lockedSel).arg(stillVisible).arg(unlockedPick));
+
+    // --- cena com várias camadas e nomes difíceis
+    doc_->clear();
+    doc_->clearHistory();
+    const char* nm[] = {"Braço <esq>", "Braço <dir>", "CON", "Perna", "Perna", "Cabeça: v2?", "  .  "};
+    std::vector<int> pid;
+    for (int k = 0; k < 7; ++k) pid.push_back(doc_->part(doc_->addPart(prims::box(vec3(10 + k), glm::translate(mat4(1), vec3(k * 25.0f, 0, 6))), nm[k]))->id);
+    doc_->selectOnly({doc_->indexOf(pid[0]), doc_->indexOf(pid[1])});  // a árvore acompanha a seleção
+    int fBr = groupSelection();
+    doc_->renameFolder(fBr, "Braços");
+    doc_->selectOnly({doc_->indexOf(pid[3]), doc_->indexOf(pid[4])});
+    int fPe = groupSelection();
+    doc_->renameFolder(fPe, "Pernas/Pés");
+    int fSub = doc_->createFolder("Dedos", fPe);
+    doc_->moveInto({{false, pid[4]}}, fSub);  // a 2ª "Perna" vai para a subpasta
+    idle(100);
+    auto lay = doc_->layout();
+    int inBr = 0, inPe = 0, inSub = 0;
+    for (auto& p : doc_->parts()) { inBr += p.folder == fBr; inPe += doc_->folderWithin(p.folder, fPe); inSub += p.folder == fSub; }
+    L.check(doc_->folders().size() == 3 && inBr == 2 && inPe == 2 && inSub == 1 && lay.size() == 10,
+            QString("pastas: %1 · Braços %2 · Pernas %3 (subpasta %4) · itens na árvore %5").arg(doc_->folders().size()).arg(inBr).arg(inPe).arg(inSub).arg(lay.size()));
+    // a ordem do documento acompanha a árvore (pré-ordem)
+    bool preorder = true;
+    {
+      std::vector<int> ids;
+      for (auto& e : lay) if (!e.ref.folder) ids.push_back(e.ref.id);
+      for (int k = 0; k < doc_->count(); ++k) preorder &= doc_->part(k)->id == ids[k];
+    }
+    QTreeWidgetItem* fItem = layers_->findItem(true, fBr);
+    L.check(preorder && fItem && fItem->childCount() == 2, QString("árvore igual ao documento (pré-ordem %1, filhos da pasta %2)").arg(preorder).arg(fItem ? fItem->childCount() : -1));
+    // pasta escondida/bloqueada propaga para as peças; desfazer volta
+    doc_->setFolderVisible(fPe, false);
+    bool hid = true;
+    for (auto& p : doc_->parts()) if (doc_->folderWithin(p.folder, fPe)) hid &= !p.visible && p.ownVisible;
+    doc_->setFolderVisible(fPe, true);
+    bool back = true;
+    for (auto& p : doc_->parts()) back &= p.visible;
+    doc_->setFolderLocked(fBr, true);
+    std::vector<int> all;
+    for (int k = 0; k < doc_->count(); ++k) all.push_back(k);
+    doc_->selectOnly(all);
+    int selN = int(doc_->selection().size());
+    doc_->setFolderLocked(fBr, false);
+    L.check(hid && back && selN == doc_->count() - 2, QString("pasta: esconder propaga %1 · reexibe %2 · pasta bloqueada fora da seleção (%3 de %4)")
+                                                        .arg(hid).arg(back).arg(selN).arg(doc_->count()));
+    // arrastar e soltar: move o item na árvore como o Qt faz e aplica
+    {
+      QTreeWidgetItem* cab = layers_->findItem(false, pid[5]);  // "Cabeça: v2?" na raiz
+      QTreeWidgetItem* br = layers_->findItem(true, fBr);
+      bool ok = cab && br;
+      if (ok) {
+        int idx = layers_->indexOfTopLevelItem(cab);
+        layers_->takeTopLevelItem(idx);
+        br->insertChild(0, cab);  // solta dentro de "Braços", no topo
+        applyTreeLayout();
+        idle(100);
+      }
+      int ci = doc_->indexOf(pid[5]);
+      bool moved = ok && ci >= 0 && doc_->part(ci)->folder == fBr && doc_->children(fBr).front() == LayerRef{false, pid[5]};
+      // reordenar na raiz: leva a pasta "Pernas/Pés" para o topo
+      QTreeWidgetItem* pe = layers_->findItem(true, fPe);
+      if (pe) {
+        layers_->takeTopLevelItem(layers_->indexOfTopLevelItem(pe));
+        layers_->insertTopLevelItem(0, pe);
+        applyTreeLayout();
+        idle(100);
+      }
+      bool top = doc_->children(0).front() == LayerRef{true, fPe} && doc_->folderWithin(doc_->part(0)->folder, fPe);
+      doc_->undo();
+      idle(100);
+      bool undone = doc_->children(0).front() != LayerRef{true, fPe};
+      doc_->redo();
+      idle(100);
+      // subir/descer pelo menu
+      auto before = doc_->children(fBr);
+      doc_->begin("teste");
+      doc_->moveStep(before[1], -1);
+      bool stepped = doc_->children(fBr).front() == before[1];
+      L.check(moved && top && undone && stepped, QString("arrastar para pasta %1 · reordenar %2 · desfazer %3 · subir %4").arg(moved).arg(top).arg(undone).arg(stepped));
+    }
+    // aparência: bloqueada e oculta
+    doc_->setLocked(doc_->indexOf(pid[2]), true);
+    doc_->setFolderLocked(fSub, true);
+    doc_->setVisible(doc_->indexOf(pid[6]), false);
+    doc_->selectOnly({doc_->indexOf(pid[0])});
+    selFolders_.clear();
+    rebuildPartsList();
+    vp_->frame(false, false);
+    {  // captura: painel de camadas mais alto, árvore do topo, sem avisos por cima
+      vp_->clearToasts();
+      QList<int> oldSizes;
+      if (auto* sp = findChild<QSplitter*>("rightSplit")) {
+        oldSizes = sp->sizes();
+        int tot = oldSizes.value(0) + oldSizes.value(1);
+        sp->setSizes({tot - 470, 470});
+      }
+      layers_->expandAll();
+      layers_->scrollToTop();
+      shot("camadas_pastas");
+      if (auto* sp = findChild<QSplitter*>("rightSplit"); sp && !oldSizes.isEmpty()) sp->setSizes(oldSizes);
+    }
+
+    // --- projeto: salvar, novo, abrir (ida e volta)
+    QString pd = dir + "/projeto";
+    QDir().mkpath(pd);
+    QString pf = pd + "/teste camadas.fractomi";
+    ConnObj co;
+    co.pos = vec3(3, 4, 5);
+    co.shape = ConnShape::Cone;
+    doc_->setConnectors({co});
+    auto layBefore = doc_->layout();
+    std::vector<std::tuple<QString, size_t, bool, bool, QString>> partsBefore;
+    for (auto& p : doc_->parts()) partsBefore.push_back({p.name, p.mesh->triCount(), p.ownLocked, p.ownVisible, p.color.name()});
+    bool saved = saveProjectTo(pf);
+    bool clean = !doc_->modified() && windowTitle().contains("teste camadas.fractomi");
+    newProject();
+    bool emptied = doc_->count() == 0 && doc_->folders().empty() && projectPath().isEmpty();
+    bool opened = openProject(pf, false);
+    idle(100);
+    auto layAfter = doc_->layout();
+    bool sameLay = layAfter.size() == layBefore.size();
+    for (size_t k = 0; sameLay && k < layAfter.size(); ++k) sameLay = layAfter[k].ref == layBefore[k].ref && layAfter[k].parent == layBefore[k].parent;
+    bool sameParts = int(partsBefore.size()) == doc_->count();
+    for (int k = 0; sameParts && k < doc_->count(); ++k) {
+      auto* p = doc_->part(k);
+      sameParts = std::get<0>(partsBefore[k]) == p->name && std::get<1>(partsBefore[k]) == p->mesh->triCount() &&
+                  std::get<2>(partsBefore[k]) == p->ownLocked && std::get<3>(partsBefore[k]) == p->ownVisible && std::get<4>(partsBefore[k]) == p->color.name();
+    }
+    bool sameFolders = doc_->folder(fPe) && doc_->folder(fPe)->name == "Pernas/Pés" && doc_->folder(fSub) && doc_->folder(fSub)->ownLocked;
+    bool conns = doc_->connectors().size() == 1 && doc_->connectors()[0].shape == ConnShape::Cone;
+    L.check(saved && clean && emptied && opened, QString("projeto: salvo %1 (%2 KB) · título sem alterações %3 · novo vazio %4 · reaberto %5")
+                                                     .arg(saved).arg(QFileInfo(pf).size() / 1024).arg(clean).arg(emptied).arg(opened));
+    L.check(sameLay && sameParts && sameFolders && conns && !doc_->modified() && recentProjects().value(0) == QFileInfo(pf).absoluteFilePath(),
+            QString("projeto reaberto idêntico: árvore %1 · peças %2 · pastas %3 · encaixes %4 · recentes ok").arg(sameLay).arg(sameParts).arg(sameFolders).arg(conns));
+    // edição marca como alterado; desfazer funciona depois de abrir
+    doc_->setName(0, "renomeada");
+    bool dirty = doc_->modified() && windowTitle().startsWith("●");
+    L.check(dirty, "edição depois de abrir marca o projeto como alterado (● no título)");
+    doc_->setName(0, std::get<0>(partsBefore[0]));
+    QFile junk(pd + "/ruim.fractomi");
+    junk.open(QIODevice::WriteOnly);
+    junk.write("FRACTOMI lixo");
+    junk.close();
+    int before = doc_->count();
+    bool rejected = !openProject(pd + "/ruim.fractomi", false) && doc_->count() == before;
+    L.check(rejected, "projeto corrompido é recusado sem perder o atual");
+
+    // --- exportação em lote: nomes seguros, subpastas, duplicados, relatório
+    auto plan = planBatch(Scope::All, true, "stl");
+    QStringList rels;
+    for (auto& b : plan) rels << (b.relDir.isEmpty() ? "" : b.relDir + "/") + b.fileName;
+    L.line("  plano: " + rels.join(" | "));
+    bool names = rels.contains("Braços/Braço _esq_.stl") && rels.contains("Braços/Braço _dir_.stl") && rels.contains("_CON.stl") &&
+                 rels.contains("Pernas_Pés/Perna.stl") && rels.contains("Pernas_Pés/Dedos/Perna.stl") && rels.contains("Braços/Cabeça_ v2_.stl") &&
+                 rels.contains("peca.stl");
+    L.check(names && int(plan.size()) == doc_->count(), QString("lote: %1 nomes sanitizados e subpastas corretos").arg(plan.size()));
+    QString bd = dir + "/lote";
+    QDir(bd).removeRecursively();
+    QDir().mkpath(bd);
+    auto r1 = exportBatch(bd, io::Format::StlBinary, Scope::All, true, false, 0, 0, true);
+    bool filesOk = r1.errors.isEmpty() && r1.written == doc_->count();
+    for (auto& f : r1.files) filesOk &= QFileInfo(bd + "/" + f).size() > 80;
+    auto r2 = exportBatch(bd, io::Format::StlBinary, Scope::All, true, true, 0, 0, true);  // não sobrescreve
+    bool kept = r2.written == doc_->count() && r2.files.contains("_CON (2).stl") && r2.files.contains("Braços/Braço _esq_ (2).stl");
+    auto flat = planBatch(Scope::All, false, "obj");
+    bool dup = false;
+    for (auto& b : flat) dup |= b.fileName == "Perna (2).obj";
+    QFile f1(bd + "/Pernas_Pés/Perna.stl");
+    f1.open(QIODevice::ReadOnly);
+    QByteArray bytes = f1.readAll();
+    auto imp = io::importBytes(std::string(bytes.constData(), size_t(bytes.size())), "stl", "x");
+    bool reread = imp.ok && imp.parts.size() == 1 && imp.parts[0].mesh.triCount() == 12;
+    L.check(filesOk && kept && dup && reread, QString("lote gravado: %1 arquivos · sem sobrescrever %2 · duplicados sem pasta %3 · reimporta %4 · renomeados %5")
+                                                  .arg(r1.written).arg(kept).arg(dup).arg(reread).arg(r1.renamed.size()));
+    auto r3 = exportBatch(bd + "/hi", io::Format::ThreeMF, Scope::Selected, false, false, 1, 2.0, true);
+    L.check(r3.written == int(doc_->selection().size()) && r3.errors.isEmpty() && r3.tris > 12, QString("lote só selecionadas em alta resolução: %1 arquivo(s), %2 tri").arg(r3.written).arg(r3.tris));
+    onModal([&](QWidget* w) {
+      auto* prev = w->findChild<QLabel*>("batchPreview");
+      grabWin(w, "exportar_lote");
+      L.check(prev && prev->isVisible() && prev->text().contains("_CON.stl"), "diálogo de exportação em lote com prévia dos nomes");
+    });
+    exportDialog(true);
+
+    // --- painel direito volta ao topo em toda troca de ferramenta
+    {
+      auto* sb = panelScroll()->verticalScrollBar();
+      QStringList keys = {"select", "plane", "circle", "contour", "brush", "connector", "boolean", "sculpt", "mesh", "check", "measure"};
+      int fails = 0, scrolled = 0;
+      for (int k = 0; k < keys.size(); ++k) {
+        setTool(keys[k]);
+        pump(40);
+        if (sb->maximum() > 0) { sb->setValue(sb->maximum()); ++scrolled; }
+        setTool(keys[(k + 5) % keys.size()]);
+        pump(40);
+        if (sb->value() != 0) ++fails;
+      }
+      L.check(fails == 0 && scrolled > 0, QString("rolagem do painel volta ao topo ao trocar de ferramenta (%1 trocas com rolagem, %2 falhas)").arg(scrolled).arg(fails));
+    }
+
+    // --- destaque da ferramenta: desliza suave, redireciona sem pular, pula direto com animações reduzidas
+    {
+      setEffects(true, false);
+      setTool("select");
+      pump(400);
+      auto* hl = toolHighlight();
+      QRectF a = hl->current();
+      setTool("check");
+      bool started = hl->sliding();
+      pump(70);
+      QRectF mid = hl->current();
+      QRectF goal = hl->targetRect();
+      bool between = mid.top() > a.top() + 1 && mid.top() < goal.top() - 1 && !mid.isNull();
+      setTool("plane");  // clique rápido no meio do caminho
+      QRectF afterRetarget = hl->current();
+      bool continuous = std::abs(afterRetarget.top() - mid.top()) < 3;
+      pump(neon::Halo::kSlideMs + 250);
+      bool landed = !hl->sliding() && (hl->current().topLeft() - hl->targetRect().topLeft()).manhattanLength() < 0.5 &&
+                    hl->targetRect() == QRectF(toolBtns_["plane"]->mapTo(hl->parentWidget(), QPoint(0, 0)), QSizeF(toolBtns_["plane"]->size()));
+      setEffects(true, true);
+      setTool("measure");
+      bool jumped = !hl->sliding() && hl->current() == hl->targetRect();
+      setEffects(true, false);
+      setTool("select");
+      pump(300);
+      L.check(started && between && continuous && landed && jumped,
+              QString("destaque: desliza %1 · posição intermediária %2 · redireciona sem pular %3 · chega no alvo %4 · reduzido pula direto %5")
+                  .arg(started).arg(between).arg(continuous).arg(landed).arg(jumped));
+    }
   }
 
   // 11. desempenho de desenho com malha grande

@@ -244,12 +244,18 @@ bool SelectTool::key(QKeyEvent* e) {
   }
   if (k == Qt::Key_D && (mods & Qt::ShiftModifier)) {
     doc()->begin("Duplicar");
-    std::vector<int> nsel;
-    for (int i : doc()->selection()) {
-      const Part* p = doc()->part(i);
+    // por id: cada cópia entra logo depois da original (mesma pasta) e os índices mudam a cada inserção
+    std::vector<int> src, made;
+    for (int i : doc()->selection()) src.push_back(doc()->part(i)->id);
+    for (int id : src) {
+      const Part* p = doc()->part(doc()->indexOf(id));
+      if (!p) continue;
       Mesh m = p->mesh->transformed(glm::translate(mat4(1), vec3(p->mesh->bbox().size().x + 5, 0, 0)));
-      nsel.push_back(doc()->addPart(std::move(m), p->name + " (cópia)"));
+      QString nm = p->name + " (cópia)";
+      made.push_back(doc()->part(doc()->addPartAfter(std::move(m), nm, id))->id);
     }
+    std::vector<int> nsel;
+    for (int id : made) nsel.push_back(doc()->indexOf(id));
     doc()->selectOnly(nsel);
     return true;
   }

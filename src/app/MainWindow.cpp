@@ -405,6 +405,7 @@ QWidget* MainWindow::buildRightBar() {
   auto* v = new QVBoxLayout(bar);
   v->setContentsMargins(0, 0, 0, 0);
   auto* split = new QSplitter(Qt::Vertical);
+  split->setObjectName("rightSplit");
   split->setHandleWidth(1);
   split->setStyleSheet("QSplitter::handle{background:#2b303a;}");
   // ferramenta
@@ -638,14 +639,20 @@ void MainWindow::replaceWith(int i, std::vector<std::pair<Mesh, QString>> parts,
   if (!doc_->part(i)) return;
   if (!undoLabel.isEmpty()) doc_->begin(undoLabel);
   QColor c0 = doc_->part(i)->color;
-  doc_->removePart(i);
-  std::vector<int> ns;
+  int origId = doc_->part(i)->id;
+  // as novas peças ficam no lugar da original (mesma pasta e posição na lista de camadas)
+  std::vector<int> made;
+  int after = origId;
   for (size_t k = 0; k < parts.size(); ++k) {
     if (parts[k].first.empty()) continue;
-    int idx = doc_->addPart(std::move(parts[k].first), parts[k].second);
-    if (k == 0) doc_->setColor(idx, c0);
-    ns.push_back(idx);
+    int idx = doc_->addPartAfter(std::move(parts[k].first), parts[k].second, after);
+    if (made.empty()) doc_->setColor(idx, c0);
+    after = doc_->part(idx)->id;
+    made.push_back(after);
   }
+  doc_->removePart(doc_->indexOf(origId));
+  std::vector<int> ns;
+  for (int id : made) ns.push_back(doc_->indexOf(id));
   doc_->selectOnly(ns);
 }
 
@@ -781,6 +788,19 @@ std::vector<MainWindow::BatchFile> MainWindow::planBatch(Scope scope, bool subfo
     }
     return u;
   };
+  // subpastas: pastas que já existem são reaproveitadas (os arquivos dentro delas é que recebem sufixo);
+  // só um arquivo comum com o mesmo nome, ou outra pasta irmã do projeto, força um sufixo
+  std::map<QString, std::set<std::string>> usedDirs;
+  auto dirsIn = [&](const QString& rel) -> std::set<std::string>& {
+    auto it = usedDirs.find(rel);
+    if (it != usedDirs.end()) return it->second;
+    auto& u = usedDirs[rel];
+    if (!dir.isEmpty()) {
+      QDir d(rel.isEmpty() ? dir : dir + "/" + rel);
+      for (auto& e : d.entryList(QDir::Files | QDir::NoDotAndDotDot)) u.insert(names::lowerAscii(e.toStdString()));
+    }
+    return u;
+  };
   // pasta da camada → subpasta sanitizada (nomes repetidos entre irmãs recebem sufixo)
   std::map<int, QString> folderDir;
   std::function<QString(int)> dirOf = [&](int fid) -> QString {
@@ -791,7 +811,7 @@ std::vector<MainWindow::BatchFile> MainWindow::planBatch(Scope scope, bool subfo
     if (!f) return QString();
     QString parent = dirOf(f->parent);
     std::string safe = names::sanitize(f->name.toStdString(), "Pasta");
-    QString nm = QString::fromStdString(names::uniqueName(safe, "", usedIn(parent)));
+    QString nm = QString::fromStdString(names::uniqueName(safe, "", dirsIn(parent)));
     QString rel = parent.isEmpty() ? nm : parent + "/" + nm;
     folderDir[fid] = rel;
     return rel;
@@ -821,6 +841,7 @@ MainWindow::BatchResult MainWindow::exportBatch(const QString& dir, io::Format f
   auto work = [plan, dir, f, resMode, resValue]() -> BatchResult {
     BatchResult r;
     r.dir = dir;
+    if (!QDir().mkpath(dir)) { r.errors << dir + ": não foi possível criar a pasta"; return r; }
     for (auto& b : plan) {
       QString rel = b.relDir.isEmpty() ? b.fileName : b.relDir + "/" + b.fileName;
       QString target = dir + "/" + rel;

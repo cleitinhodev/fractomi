@@ -133,6 +133,12 @@ void Viewport::setBottomBar(QWidget* w) {
   layoutOverlays();
 }
 
+void Viewport::clearToasts() {
+  for (auto* t : toasts_) { t->hide(); t->deleteLater(); }
+  toasts_.clear();
+  layoutOverlays();
+}
+
 void Viewport::toast(const QString& text, int kind) {
   auto* l = new QLabel(this);
   QString col = kind == 1 ? "#3ecf8e" : kind == 2 ? "#f5b544" : kind == 3 ? "#ff5d6c" : "#5b8cff";

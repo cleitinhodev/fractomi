@@ -40,6 +40,7 @@ class Viewport : public QOpenGLWidget {
   bool project(const r3d::vec3& w, QPointF& s) const;
   float pixelSize(const r3d::vec3& at) const { return cam.pixelSize(at); }
   void toast(const QString& text, int kind = 0);
+  void clearToasts();
   void setHintCard(const QString& title, const QString& body, const QString& icon);
   void setBottomBar(QWidget* w);
   QString glInfo() const { return R.glInfo(); }

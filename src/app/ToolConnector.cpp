@@ -608,7 +608,7 @@ void ConnectorTool::syncCombos() {
         pp.setBrush(P->color);
         pp.drawEllipse(1, 1, 10, 10);
       }
-      cb->addItem(QIcon(dot), P->name + (P->visible ? "" : "  (oculta)"), P->id);
+      cb->addItem(QIcon(dot), P->name + (P->locked ? "  (bloqueada)" : P->visible ? "" : "  (oculta)"), P->id);
     }
     int idx = cb->findData(id);
     cb->setCurrentIndex(idx < 0 ? 0 : idx);
@@ -931,6 +931,7 @@ void ConnectorTool::apply() {
   if (pair) {
     int a = doc()->indexOf(pinId_), b = doc()->indexOf(holeId_);
     if (a < 0 || b < 0 || a == b) { toast("Escolha duas peças diferentes: a do pino e a encaixada (painel Aplicar)", 2); return; }
+    if (doc()->part(a)->locked || doc()->part(b)->locked) { toast("Uma das peças está bloqueada — desbloqueie no painel Camadas (cadeado)", 2); return; }
     MeshPtr ma = doc()->part(a)->mesh, mb = doc()->part(b)->mesh;
     float cl = float(clear_->value());
     bool loose = looseTgl_->isChecked();
@@ -944,7 +945,8 @@ void ConnectorTool::apply() {
       doc()->setMesh(a, std::move(r.a));
       doc()->setMesh(b, std::move(r.b));
       int k = 1;
-      for (auto& d : r.loose) doc()->addPart(std::move(d), QString("Pino solto %1").arg(k++));
+      int after = pid;
+      for (auto& d : r.loose) after = doc()->part(doc()->addPartAfter(std::move(d), QString("Pino solto %1").arg(k++), after))->id;
       doc()->setConnectors({});
       select(-1);
       toast(QString("Encaixes aplicados ✓ pino + furo com folga de %1 mm (%2 s)").arg(cl, 0, 'f', 2).arg(secs, 0, 'f', 2), 1);
@@ -965,6 +967,7 @@ void ConnectorTool::apply() {
   }
   int f = doc()->indexOf(freeId_);
   if (f < 0) { toast("Escolha a peça que recebe os encaixes (painel Aplicar)", 2); return; }
+  if (doc()->part(f)->locked) { toast("Essa peça está bloqueada — desbloqueie no painel Camadas (cadeado)", 2); return; }
   MeshPtr m = doc()->part(f)->mesh;
   bool sub = op == 1;
   float off = float(freeOff_->value());

@@ -209,10 +209,13 @@ void MainWindow::rebuildPartsList() {
     }
   };
   add(nullptr, 0, 0);
-  QString extra;
-  if (!doc_->folders().empty()) extra += QString(" · %1 pasta(s)").arg(doc_->folders().size());
-  if (int nl = doc_->lockedCount()) extra += QString(" · %1 bloqueada(s)").arg(nl);
-  partsHeader_->setText(QString("Camadas  <span style='color:#9aa3b2;font-weight:400'>%1 peça(s)%2</span>").arg(doc_->count()).arg(extra));
+  // cabeçalho curto (cabe ao lado dos botões); o texto completo fica na dica
+  int nf = int(doc_->folders().size()), nl = doc_->lockedCount(), np = doc_->count();
+  QString extra, tip = QString("%1 peça(s)").arg(np);
+  if (nf) { extra += QString(" · %1 pasta%2").arg(nf).arg(nf == 1 ? "" : "s"); tip += QString(" · %1 pasta(s)").arg(nf); }
+  if (nl) { extra += QString(" · %1 bloq.").arg(nl); tip += QString(" · %1 bloqueada(s)").arg(nl); }
+  partsHeader_->setText(QString("Camadas  <span style='color:#9aa3b2;font-weight:400'>%1%2</span>").arg(np).arg(extra));
+  partsHeader_->setToolTip(tip);
   partsHeader_->setTextFormat(Qt::RichText);
   rebuildingList_ = false;
   syncListSelection();
