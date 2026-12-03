@@ -7,6 +7,18 @@ namespace theme {
 static const QHash<QString, QString>& paths() {
   static const QHash<QString, QString> P = {
       {"open", R"(<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>)"},
+      {"lock", R"(<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>)"},
+      {"unlock", R"(<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>)"},
+      {"folder", R"(<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>)"},
+      {"folderplus", R"(<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><line x1="12" x2="12" y1="10" y2="16"/><line x1="9" x2="15" y1="13" y2="13"/>)"},
+      {"save", R"(<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>)"},
+      {"file", R"(<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>)"},
+      {"fileplus", R"(<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M9 15h6"/><path d="M12 18v-6"/>)"},
+      {"files", R"(<path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/>)"},
+      {"up", R"(<path d="m18 15-6-6-6 6"/>)"},
+      {"down", R"(<path d="m6 9 6 6 6-6"/>)"},
+      {"clock", R"(<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>)"},
+      {"import", R"(<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>)"},
       {"export", R"(<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>)"},
       {"undo", R"(<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>)"},
       {"redo", R"(<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/>)"},
@@ -168,7 +180,12 @@ QScrollBar::handle:vertical:hover { background: #454d5c; }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
 QScrollBar:horizontal { height: 0; }
 
-QListWidget { background: transparent; border: none; }
+QListWidget, QTreeWidget { background: transparent; border: none; }
+QTreeWidget::item { border-radius: 8px; padding: 1px; margin: 1px 0; }
+QTreeWidget::item:hover { background: #232832; }
+QTreeWidget::item:selected { background: rgba(74,125,255,0.20); }
+QTreeWidget { show-decoration-selected: 0; }
+QTreeWidget::branch, QTreeWidget::branch:selected, QTreeWidget::branch:hover { background: transparent; }
 QListWidget::item { border-radius: 8px; padding: 2px; margin: 1px 0; }
 QListWidget::item:hover { background: #232832; }
 QListWidget::item:selected { background: rgba(74,125,255,0.20); }
@@ -193,8 +210,7 @@ QToolButton:checked { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 rg
   border: 1px solid qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #4f86ff, stop:1 #b867ff); }
 QToolButton:hover { border-color: rgba(150,110,255,0.45); }
 QToolButton#tool:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 rgba(42,107,255,0.10), stop:1 rgba(176,77,255,0.06)); }
-QToolButton#tool:checked { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 rgba(42,107,255,0.38), stop:0.6 rgba(120,90,255,0.22), stop:1 rgba(176,77,255,0.16));
-  border: 1px solid qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #5a8dff, stop:1 #b26bff); color: white; }
+QToolButton#tool:checked, QToolButton#tool:checked:hover { background: transparent; border: 1px solid transparent; color: white; }
 QToolButton#seg:checked { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 rgba(42,107,255,0.40), stop:1 rgba(176,77,255,0.34)); border-color: #8f74ff; color: white; }
 QPushButton:hover { border-color: rgba(150,110,255,0.55); }
 QPushButton#primary { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #2a6bff, stop:1 #b04dff); border: 1px solid #8a7dff; }
@@ -205,7 +221,7 @@ QCheckBox::indicator:checked { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, 
 QSlider::sub-page:horizontal { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #2a6bff, stop:1 #b04dff); }
 QSlider::handle:horizontal:hover { background: white; border: 2px solid #b26bff; }
 QScrollBar::handle:vertical:hover { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #3d6fe0, stop:1 #8d55d8); }
-QListWidget::item:selected { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 rgba(42,107,255,0.30), stop:1 rgba(176,77,255,0.18)); }
+QListWidget::item:selected, QTreeWidget::item:selected { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 rgba(42,107,255,0.30), stop:1 rgba(176,77,255,0.18)); }
 QMenu::item:selected { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 rgba(42,107,255,0.35), stop:1 rgba(176,77,255,0.25)); }
 QTabBar::tab:selected { border-bottom-color: #b04dff; }
 QFrame#card:hover { border-color: rgba(140,110,255,0.35); }

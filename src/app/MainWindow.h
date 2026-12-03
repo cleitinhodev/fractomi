@@ -12,6 +12,8 @@
 class Viewport;
 class QLabel;
 class QListWidget;
+class QTreeWidgetItem;
+class LayerTree;
 class QProgressBar;
 class QStackedWidget;
 class QToolButton;
@@ -37,9 +39,36 @@ class MainWindow : public QMainWindow {
   bool busy() const { return busy_; }
   void updateHints();
   void openFiles(const QStringList& files);
+  // ---- projeto (.fractomi)
+  bool saveProject(bool saveAs = false);           // pergunta o caminho quando preciso
+  bool saveProjectTo(const QString& path);         // grava sem diálogos (atômico)
+  bool openProject(const QString& path, bool confirm = true);
+  void newProject();
+  bool confirmDiscard(const QString& action);      // Salvar / Descartar / Cancelar
+  QString projectPath() const { return projectPath_; }
+  QStringList recentProjects() const { return recent_; }
+  void updateTitle();
   void loadSample();
-  void exportDialog();
+  void exportDialog(bool batch = false);
   bool exportTo(const QString& path, r3d::io::Format f, bool selectedOnly, bool separate, int resMode, double resValue, bool sync);
+  // ---- exportação em lote: um arquivo por camada, pastas → subpastas
+  enum class Scope { Visible = 0, Selected = 1, All = 2 };
+  struct BatchFile {
+    r3d::MeshPtr mesh;
+    QString layer;     // nome da camada
+    QString relDir;    // subpasta (sanitizada), "" = raiz
+    QString fileName;  // nome final (sanitizado, único, com extensão)
+  };
+  struct BatchResult {
+    QString dir;
+    int written = 0;
+    size_t tris = 0;
+    QStringList files, renamed, errors;
+  };
+  /// nomes finais (iguais aos da prévia); keepExisting renomeia em vez de sobrescrever
+  std::vector<BatchFile> planBatch(Scope scope, bool subfolders, const QString& ext, const QString& dir = {}, bool keepExisting = false) const;
+  /// grava; sync=true devolve o resultado direto (autoteste), senão mostra o relatório no fim
+  BatchResult exportBatch(const QString& dir, r3d::io::Format f, Scope scope, bool subfolders, bool keepExisting, int resMode, double resValue, bool sync);
 
   /// Executa trabalho pesado fora da interface e aplica o resultado depois
   template <class R>
@@ -71,6 +100,13 @@ class MainWindow : public QMainWindow {
   void showAbout();
   void showPrefs();
   HelpWindow* helpWindow() const { return help_; }
+  // camadas (usados também pelo autoteste)
+  LayerTree* layersTree() const { return layers_; }
+  void applyTreeLayout();               // lê a árvore (depois de arrastar) e aplica no documento
+  int groupSelection();                 // cria pasta com a seleção (Ctrl+G); devolve o id
+  QScrollArea* panelScroll() const { return panelScroll_; }
+  void resetPanelScroll();
+  neon::Halo* toolHighlight() const { return toolHalo_; }
 
  protected:
   void closeEvent(QCloseEvent*) override;
@@ -86,8 +122,12 @@ class MainWindow : public QMainWindow {
   std::map<QString, QToolButton*> toolBtns_;
   QStackedWidget* panelStack_;
   QLabel *panelTitle_, *panelIcon_, *panelTip_;
-  QListWidget* partsList_;
+  LayerTree* layers_;
   QLabel* partsHeader_;
+  std::set<int> selFolders_;          // pastas selecionadas na árvore
+  std::vector<int> lastTreeSel_;      // ids pedidos pela árvore (para saber se a seleção veio de fora)
+  bool fromTree_ = false;
+  QScrollArea* panelScroll_ = nullptr;
   QWidget* hintsBox_;
   QHBoxLayout* hintsLay_;
   QLabel *statusMsg_, *statusStats_;
@@ -101,6 +141,12 @@ class MainWindow : public QMainWindow {
   QString busyLabel_;
   std::set<std::pair<int, uint64_t>> cachePending_;
   QString lastDir_;
+  QString projectPath_;
+  QStringList recent_;
+  class QMenu* recentMenu_ = nullptr;
+  void addRecent(const QString& path);
+  void rebuildRecentMenu();
+  QStringList modelDialog(const QString& title, bool withProjects);
   bool rebuildingList_ = false;
 
   QWidget* buildTopBar();
@@ -113,5 +159,10 @@ class MainWindow : public QMainWindow {
   void setBusy(bool b, const QString& label);
   void updateStats();
   void partsMenu(const QPoint& pos);
+  void setupLayers();
+  void treeSelectionChanged();
+  void renameLayer(QTreeWidgetItem* it);
+  QWidget* layerRow(const Part* p, const Folder* f);
   void loadSettings();
+  void showBatchReport(const BatchResult& r, double secs);
 };

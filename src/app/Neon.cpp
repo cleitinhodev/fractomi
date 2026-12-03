@@ -4,6 +4,7 @@
 #include <QGuiApplication>
 #include <QPainter>
 #include <QPainterPath>
+#include <QVariantAnimation>
 #include <QtMath>
 #include "Theme.h"
 
@@ -164,30 +165,53 @@ void Title::paintEvent(QPaintEvent*) {
   }
 }
 
-// ------------------------------------------------------------------ halo
-Halo::Halo(QWidget* container, bool pulse, double strength) : Animated(container), pulse_(pulse), strength_(strength) {
+// ------------------------------------------------------------------ halo / destaque da ferramenta
+Halo::Halo(QWidget* container, bool selection, double strength) : Animated(container), selection_(selection), strength_(strength) {
   setAttribute(Qt::WA_TransparentForMouseEvents);
   setAttribute(Qt::WA_NoSystemBackground);
   container->installEventFilter(this);
   setGeometry(container->rect());
-  raise();
+  lower();  // atrás dos botões: o texto e o ícone ficam por cima do destaque
+  move_ = new QVariantAnimation(this);
+  move_->setDuration(selection ? kSlideMs : 130);
+  move_->setEasingCurve(QEasingCurve::OutCubic);
+  connect(move_, &QVariantAnimation::valueChanged, this, [this](const QVariant& v) { setRect(v.toRectF()); });
+  fade_ = new QVariantAnimation(this);
+  fade_->setDuration(selection ? 160 : 140);
+  fade_->setEasingCurve(QEasingCurve::OutCubic);
+  connect(fade_, &QVariantAnimation::valueChanged, this, [this](const QVariant& v) {
+    opacity_ = v.toDouble();
+    repaintAround(cur_, cur_);
+  });
+}
+QRectF Halo::targetRect() const {
+  if (!target_ || !parentWidget()) return {};
+  return QRectF(target_->mapTo(parentWidget(), QPoint(0, 0)), QSizeF(target_->size()));
+}
+bool Halo::sliding() const { return move_->state() == QAbstractAnimation::Running; }
+void Halo::repaintAround(const QRectF& a, const QRectF& b) {
+  QRectF u = a.isNull() ? b : (b.isNull() ? a : a.united(b));
+  if (!u.isNull()) update(u.adjusted(-12, -12, 12, 12).toAlignedRect());
+}
+void Halo::setRect(const QRectF& r) {
+  QRectF old = cur_;
+  cur_ = r;
+  repaintAround(old, cur_);
 }
 void Halo::onTick(double t) {
   t_ = t;
-  double dt = std::clamp(t - lastT_, 0.0, 0.1);
-  lastT_ = t;
-  fade_ += (fadeTarget_ - fade_) * std::min(1.0, dt * 12);
-  if (std::abs(fade_ - fadeTarget_) < 0.01) fade_ = fadeTarget_;
-  place();
-  resync();
+  if (selection_ && !cur_.isNull()) repaintAround(cur_, cur_);  // pulso do brilho: só a região do destaque
 }
 bool Halo::eventFilter(QObject* o, QEvent* e) {
   if (o == parentWidget() && (e->type() == QEvent::Resize || e->type() == QEvent::LayoutRequest)) {
     setGeometry(parentWidget()->rect());
-    raise();
-    place();
+    lower();
+    if (target_ && !sliding()) setRect(targetRect());
   }
-  if (o == target_ && (e->type() == QEvent::Move || e->type() == QEvent::Resize || e->type() == QEvent::Show || e->type() == QEvent::Hide)) place();
+  if (o == target_ && (e->type() == QEvent::Move || e->type() == QEvent::Resize || e->type() == QEvent::Show)) {
+    if (sliding()) move_->setEndValue(targetRect());  // o botão mudou de lugar: o deslize termina no lugar certo
+    else setRect(targetRect());
+  }
   return false;
 }
 void Halo::setTarget(QWidget* w) {
@@ -196,37 +220,64 @@ void Halo::setTarget(QWidget* w) {
   QWidget* old = target_;
   target_ = w;
   if (w) w->installEventFilter(this);
-  fadeTarget_ = w ? 1 : 0;
-  lastT_ = Fx::I().time();
+  bool anim = Fx::I().animated() && isVisible();
   if (w) {
-    QRectF r = QRectF(w->mapTo(parentWidget(), QPoint(0, 0)), QSizeF(w->size()));
-    if (!old || cur_.isNull() || !Fx::I().animated()) cur_ = from_ = to_ = r;
-    else { from_ = cur_; to_ = r; moveT0_ = Fx::I().time(); }
+    QRectF to = targetRect();
+    if (anim && old && !cur_.isNull() && opacity_ > 0.01) {
+      // desliza a partir de onde o destaque está AGORA (cliques rápidos não pulam nem somem)
+      QRectF from = cur_;
+      move_->stop();
+      move_->setStartValue(from);
+      move_->setEndValue(to);
+      move_->start();
+    } else {
+      move_->stop();
+      setRect(to);
+    }
+    if (anim && opacity_ < 1) {
+      fade_->stop();
+      fade_->setStartValue(opacity_);
+      fade_->setEndValue(1.0);
+      fade_->start();
+    } else if (!anim) {
+      fade_->stop();
+      opacity_ = 1;
+    }
+  } else {
+    move_->stop();
+    if (anim && opacity_ > 0) {
+      fade_->stop();
+      fade_->setStartValue(opacity_);
+      fade_->setEndValue(0.0);
+      fade_->start();
+    } else {
+      fade_->stop();
+      opacity_ = 0;
+    }
   }
-  if (!Fx::I().animated()) fade_ = fadeTarget_;
-  raise();
+  lower();
   resync();
-  place();
-  update();
-}
-void Halo::place() {
-  QRectF old = cur_;
-  if (target_ && target_->isVisible()) {
-    to_ = QRectF(target_->mapTo(parentWidget(), QPoint(0, 0)), QSizeF(target_->size()));
-    if (moveT0_ >= 0 && Fx::I().animated()) {
-      double k = std::clamp((Fx::I().time() - moveT0_) / 0.22, 0.0, 1.0);
-      k = 1 - std::pow(1 - k, 3);
-      cur_ = QRectF(from_.topLeft() + (to_.topLeft() - from_.topLeft()) * k, from_.size() + (to_.size() - from_.size()) * k);
-      if (k >= 1) moveT0_ = -1;
-    } else cur_ = to_;
-  }
-  update(old.united(cur_).adjusted(-12, -12, 12, 12).toAlignedRect());
+  repaintAround(cur_, cur_);
 }
 void Halo::paintEvent(QPaintEvent*) {
-  if (!Fx::I().enabled() || cur_.isNull() || fade_ <= 0.01) return;
+  if (!Fx::I().enabled() || cur_.isNull() || opacity_ <= 0.01) return;
   QPainter p(this);
-  double s = strength_ * fade_;
-  if (pulse_ && Fx::I().animated()) s *= 0.72 + 0.28 * std::sin(t_ * 2.6);
+  p.setRenderHint(QPainter::Antialiasing);
+  QRectF r = cur_.adjusted(0.5, 0.5, -0.5, -0.5);
+  if (selection_) {
+    // fundo da ferramenta ativa (antes vinha da folha de estilo e "pulava" sem animação)
+    p.setOpacity(opacity_);
+    QLinearGradient bg(r.topLeft(), r.topRight());
+    bg.setColorAt(0, QColor(42, 107, 255, 97));
+    bg.setColorAt(0.6, QColor(120, 90, 255, 56));
+    bg.setColorAt(1, QColor(176, 77, 255, 41));
+    p.setPen(Qt::NoPen);
+    p.setBrush(bg);
+    p.drawRoundedRect(r, 8, 8);
+    p.setOpacity(1);
+  }
+  double s = strength_ * opacity_;
+  if (selection_ && Fx::I().animated()) s *= 0.78 + 0.22 * std::sin(t_ * 2.6);
   glowRect(p, cur_.adjusted(1, 1, -1, -1), 8, s, Fx::I().animated() ? t_ * 0.05 : 0);
 }
 

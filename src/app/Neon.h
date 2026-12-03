@@ -11,6 +11,7 @@
 #include <QWidget>
 
 class QPainter;
+class QVariantAnimation;
 
 namespace neon {
 inline const QColor A("#2a6bff");   // azul elétrico
@@ -88,25 +89,35 @@ class Title : public Animated {
   QFont font_;  // próprio: a folha de estilo global não muda o tamanho
 };
 
-/// Moldura brilhante que segue um botão (selecionado ou sob o mouse) dentro de um contêiner
+/// Destaque que segue um botão dentro de um contêiner (fica atrás dos botões).
+/// selection=true: fundo em gradiente + borda brilhante da ferramenta ativa, que DESLIZA
+/// suavemente (QVariantAnimation, 200 ms, OutCubic) de uma ferramenta para outra; cliques
+/// rápidos redirecionam a partir da posição atual. selection=false: brilho do mouse (aparece suave).
+/// Com animações reduzidas/desligadas o destaque pula direto, sem temporizadores.
 class Halo : public Animated {
   Q_OBJECT
  public:
-  Halo(QWidget* container, bool pulse, double strength);
+  Halo(QWidget* container, bool selection, double strength);
   void setTarget(QWidget* w);
   QWidget* target() const { return target_; }
+  QRectF current() const { return cur_; }
+  QRectF targetRect() const;
+  bool sliding() const;
+  static constexpr int kSlideMs = 200;
  protected:
   void paintEvent(QPaintEvent*) override;
   bool eventFilter(QObject* o, QEvent* e) override;
-  bool wantsTicks() const override { return pulse_ || moveT0_ >= 0 || std::abs(fade_ - fadeTarget_) > 0.001; }
+  bool wantsTicks() const override { return selection_ && target_; }  // só o pulso lento do brilho
   void onTick(double t) override;
  private:
-  void place();
+  void setRect(const QRectF& r);
+  void repaintAround(const QRectF& a, const QRectF& b);
   QPointer<QWidget> target_;
-  QRectF cur_, from_, to_;
-  double moveT0_ = -1, fade_ = 0, fadeTarget_ = 0, lastT_ = 0;
-  bool pulse_;
+  QRectF cur_;
+  double opacity_ = 0;
+  bool selection_;
   double strength_;
+  QVariantAnimation *move_, *fade_;
 };
 
 /// Barra de progresso indeterminada com gradiente em movimento

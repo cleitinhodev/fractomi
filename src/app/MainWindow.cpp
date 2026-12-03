@@ -33,6 +33,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include "Help.h"
+#include "Layers.h"
 #include "Neon.h"
 #include "Theme.h"
 #include "Tools.h"
@@ -40,6 +41,9 @@
 #include "Widgets.h"
 #include "core/Sample.h"
 #include "core/Subdivide.h"
+#include "core/FileNames.h"
+#include <QDesktopServices>
+#include <QUrl>
 
 using namespace r3d;
 
@@ -118,7 +122,7 @@ static QList<MouseHint> navHints(NavPreset p) {
 
 // ------------------------------------------------------------------ construção
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
-  setWindowTitle("Fractomi " FRACTOMI_VERSION " — corte e preparo de modelos para impressão 3D");
+  setWindowTitle("Fractomi " FRACTOMI_VERSION);
   setWindowIcon(theme::appIcon());
   setAcceptDrops(true);
   resize(1480, 920);
@@ -151,6 +155,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     if (tool_) tool_->docChanged();
   });
   connect(doc_, &Document::selectionChanged, this, [this] {
+    if (!fromTree_) {  // seleção mudou fora da árvore (clique na vista, desfazer…): pastas deixam de estar marcadas
+      std::vector<int> ids;
+      for (int i : doc_->selection()) ids.push_back(doc_->part(i)->id);
+      std::sort(ids.begin(), ids.end());
+      if (ids != lastTreeSel_) selFolders_.clear();
+    }
     syncListSelection();
     updateStats();
     if (tool_) tool_->selectionChanged();
@@ -176,17 +186,22 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(s, &QShortcut::activated, this, fn);
   };
   sc(QKeySequence::Open, [this] {
-    QStringList f = QFileDialog::getOpenFileNames(this, "Abrir modelos 3D", lastDir_,
-                                                  "Modelos 3D (*.stl *.obj *.ply *.3mf *.glb *.gltf *.fbx);;Todos (*.*)");
+    QStringList f = modelDialog("Abrir projeto ou modelos 3D", true);
     if (!f.isEmpty()) openFiles(f);
   });
+  sc(QKeySequence::Save, [this] { saveProject(false); });
+  sc(QKeySequence("Ctrl+Shift+S"), [this] { saveProject(true); });
+  sc(QKeySequence::New, [this] { newProject(); });
   sc(QKeySequence("Ctrl+E"), [this] { exportDialog(); });
   sc(QKeySequence::Undo, [this] { if (!busy_) doc_->undo(); });
   sc(QKeySequence("Ctrl+Shift+Z"), [this] { if (!busy_) doc_->redo(); });
   sc(QKeySequence("Ctrl+Y"), [this] { if (!busy_) doc_->redo(); });
   sc(QKeySequence(Qt::Key_F1), [this] { showHelp(); });
+  sc(QKeySequence("Ctrl+G"), [this] { groupSelection(); });
 
+  connect(doc_, &Document::modifiedChanged, this, [this] { updateTitle(); });
   loadSettings();
+  updateTitle();
   setTool("select");
   rebuildPartsList();
   updateStats();
@@ -221,11 +236,49 @@ QWidget* MainWindow::buildTopBar() {
     h->addWidget(b);
     return b;
   };
-  tb("Abrir", "open", "Abrir STL, OBJ, PLY, 3MF, GLB/GLTF ou FBX (Ctrl+O)", [this] {
-    QStringList f = QFileDialog::getOpenFileNames(this, "Abrir modelos 3D", lastDir_,
-                                                  "Modelos 3D (*.stl *.obj *.ply *.3mf *.glb *.gltf *.fbx);;Todos (*.*)");
+  // menu Arquivo: projeto (.fractomi), importar e exportar
+  {
+    auto* fileBtn = new QToolButton;
+    fileBtn->setObjectName("fileMenu");
+    fileBtn->setText("Arquivo");
+    fileBtn->setIcon(theme::icon("file", theme::text, 18));
+    fileBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    fileBtn->setPopupMode(QToolButton::InstantPopup);
+    fileBtn->setCursor(Qt::PointingHandCursor);
+    fileBtn->setToolTip("Projeto: novo, abrir, salvar, recentes; importar e exportar");
+    fileBtn->setStyleSheet("QToolButton::menu-indicator{image:none;width:0;}");
+    auto* m = new QMenu(fileBtn);
+    auto act = [&](const QString& ic, const QString& text, const QString& keys, std::function<void()> fn) {
+      auto* a = m->addAction(theme::icon(ic, theme::text, 16), text, this, fn);
+      if (!keys.isEmpty()) a->setShortcut(QKeySequence(keys)), a->setShortcutContext(Qt::WidgetShortcut);  // atalhos reais são da janela
+      return a;
+    };
+    act("fileplus", "Novo projeto", "Ctrl+N", [this] { newProject(); });
+    act("open", "Abrir projeto ou modelos…", "Ctrl+O", [this] {
+      QStringList f = modelDialog("Abrir projeto ou modelos 3D", true);
+      if (!f.isEmpty()) openFiles(f);
+    });
+    recentMenu_ = m->addMenu(theme::icon("clock", theme::text, 16), "Abrir recente");
+    m->addSeparator();
+    act("save", "Salvar projeto", "Ctrl+S", [this] { saveProject(false); });
+    act("save", "Salvar projeto como…", "Ctrl+Shift+S", [this] { saveProject(true); });
+    m->addSeparator();
+    act("import", "Importar modelos para o projeto…", "", [this] {
+      QStringList f = modelDialog("Importar modelos 3D", false);
+      if (!f.isEmpty()) openFiles(f);
+    });
+    act("export", "Exportar…", "Ctrl+E", [this] { exportDialog(); });
+    act("files", "Exportar em lote (uma camada por arquivo)…", "", [this] { exportDialog(true); });
+    m->addSeparator();
+    act("x", "Sair", "", [this] { close(); });
+    fileBtn->setMenu(m);
+    h->addWidget(fileBtn);
+  }
+  tb("Abrir", "open", "Abrir projeto (.fractomi) ou modelos STL, OBJ, PLY, 3MF, GLB/GLTF, FBX (Ctrl+O)", [this] {
+    QStringList f = modelDialog("Abrir projeto ou modelos 3D", true);
     if (!f.isEmpty()) openFiles(f);
   });
+  tb("Salvar", "save", "Salvar o projeto com todas as peças, pastas e encaixes (Ctrl+S)", [this] { saveProject(false); });
   tb("Exemplo", "sample", "Carregar um boneco de exemplo para testar as ferramentas", [this] { loadSample(); });
   tb("Exportar", "export", "Exportar peças: STL, OBJ, PLY, 3MF, GLB — com opção de alta resolução (Ctrl+E)", [this] { exportDialog(); });
   auto* s1 = new QFrame;
@@ -369,6 +422,7 @@ QWidget* MainWindow::buildRightBar() {
   panelTip_ = mutedLabel("");
   tv->addWidget(panelTip_);
   auto* sa = new QScrollArea;
+  panelScroll_ = sa;
   sa->setWidgetResizable(true);
   sa->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   panelStack_ = new QStackedWidget;
@@ -411,7 +465,11 @@ QWidget* MainWindow::buildRightBar() {
     connect(b, &QToolButton::clicked, this, fn);
     bh->addWidget(b);
   };
-  mini("eye", "Mostrar todas", [this] { for (int i = 0; i < doc_->count(); ++i) doc_->setVisible(i, true); });
+  mini("folderplus", "Nova pasta — com as camadas selecionadas, se houver (Ctrl+G)", [this] { groupSelection(); });
+  mini("eye", "Mostrar todas (peças e pastas)", [this] {
+    for (auto& f : std::vector<Folder>(doc_->folders())) doc_->setFolderVisible(f.id, true);
+    for (int i = 0; i < doc_->count(); ++i) doc_->setVisible(i, true);
+  });
   mini("copy", "Duplicar selecionadas (Shift+D)", [this] {
     setTool("select");
     QKeyEvent ev(QEvent::KeyPress, Qt::Key_D, Qt::ShiftModifier);
@@ -425,28 +483,9 @@ QWidget* MainWindow::buildRightBar() {
     for (int i : sel) doc_->removePart(i);
   });
   bv->addLayout(bh);
-  partsList_ = new QListWidget;
-  partsList_->setSelectionMode(QAbstractItemView::ExtendedSelection);
-  partsList_->setContextMenuPolicy(Qt::CustomContextMenu);
-  partsList_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-  connect(partsList_, &QListWidget::itemSelectionChanged, this, [this] {
-    if (rebuildingList_) return;
-    std::vector<int> s;
-    for (auto* it : partsList_->selectedItems()) s.push_back(partsList_->row(it));
-    // mantém a ordem: o item atual vira a peça ativa
-    int cur = partsList_->currentRow();
-    auto itc = std::find(s.begin(), s.end(), cur);
-    if (itc != s.end()) { s.erase(itc); s.push_back(cur); }
-    doc_->selectOnly(s);
-  });
-  connect(partsList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* it) {
-    int i = partsList_->row(it);
-    bool ok;
-    QString n = QInputDialog::getText(this, "Renomear peça", "Nome:", QLineEdit::Normal, doc_->part(i)->name, &ok);
-    if (ok && !n.trimmed().isEmpty()) doc_->setName(i, n.trimmed());
-  });
-  connect(partsList_, &QListWidget::customContextMenuRequested, this, &MainWindow::partsMenu);
-  bv->addWidget(partsList_, 1);
+  layers_ = new LayerTree;
+  setupLayers();
+  bv->addWidget(layers_, 1);
   split->addWidget(bottom);
   split->setStretchFactor(0, 3);
   split->setStretchFactor(1, 2);
@@ -500,7 +539,15 @@ void MainWindow::setTool(const QString& key) {
     toolBtns_[key]->setChecked(true);
     if (toolHalo_) toolHalo_->setTarget(toolBtns_[key]);
   }
+  // só a página atual conta no tamanho da pilha: ferramentas curtas não herdam a rolagem das longas
+  for (int k = 0; k < panelStack_->count(); ++k) {
+    QWidget* pg = panelStack_->widget(k);
+    if (pg == t->panel()) pg->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    else pg->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+  }
   panelStack_->setCurrentWidget(t->panel());
+  panelStack_->updateGeometry();
+  resetPanelScroll();
   panelTitle_->setText(t->title());
   panelIcon_->setPixmap(theme::pixmap(t->iconName(), theme::accent, 20));
   panelTip_->setText(t->tip());
@@ -510,7 +557,15 @@ void MainWindow::setTool(const QString& key) {
   vp_->setHintCard(t->title(), t->onboarding(), t->iconName());
   t->activate();
   updateHints();
+  resetPanelScroll();
   vp_->setFocus();
+}
+
+void MainWindow::resetPanelScroll() {
+  // sempre volta ao topo ao trocar de ferramenta — também depois que o painel se reorganiza
+  if (!panelScroll_) return;
+  panelScroll_->verticalScrollBar()->setValue(0);
+  QTimer::singleShot(0, this, [this] { if (panelScroll_) panelScroll_->verticalScrollBar()->setValue(0); });
 }
 
 void MainWindow::updateHints() {
@@ -550,98 +605,6 @@ void MainWindow::setBusy(bool b, const QString& label) {
 // ------------------------------------------------------------------ lista de peças
 QString MainWindow::partSummary(const Mesh& m) const {
   return QLocale().toString(qulonglong(m.triCount())) + " tri";
-}
-
-void MainWindow::rebuildPartsList() {
-  rebuildingList_ = true;
-  int scroll = partsList_->verticalScrollBar() ? partsList_->verticalScrollBar()->value() : 0;
-  partsList_->clear();
-  for (int i = 0; i < doc_->count(); ++i) {
-    const Part* p = doc_->part(i);
-    auto* it = new QListWidgetItem;
-    it->setSizeHint(QSize(0, 40));
-    partsList_->addItem(it);
-    auto* w = new QWidget;
-    auto* h = new QHBoxLayout(w);
-    h->setContentsMargins(6, 2, 4, 2);
-    h->setSpacing(8);
-    auto* col = new QToolButton;
-    col->setFixedSize(18, 18);
-    col->setCursor(Qt::PointingHandCursor);
-    col->setToolTip("Mudar cor");
-    col->setStyleSheet(QString("QToolButton{background:%1;border-radius:9px;border:2px solid #14171c;}QToolButton:hover{border-color:#fff;}").arg(p->color.name()));
-    int id = p->id;
-    connect(col, &QToolButton::clicked, this, [this, id] {
-      int i = doc_->indexOf(id);
-      if (i < 0) return;
-      QColor c = QColorDialog::getColor(doc_->part(i)->color, this, "Cor da peça");
-      if (c.isValid()) doc_->setColor(i, c);
-    });
-    h->addWidget(col);
-    auto* tv = new QVBoxLayout;
-    tv->setSpacing(0);
-    auto* nm = new QLabel(p->name);
-    nm->setStyleSheet(p->visible ? "" : "color:#6b7383;");
-    QString st;
-    if (!p->report) st = "<span style='color:#6b7383'>verificando…</span>";
-    else if (p->report->watertight) st = "<span style='color:#3ecf8e'>● estanque</span>";
-    else st = "<span style='color:#ff5d6c'>● aberta</span>";
-    auto* info = new QLabel(partSummary(*p->mesh) + "  ·  " + st);
-    info->setTextFormat(Qt::RichText);
-    info->setStyleSheet("font-size:11px;color:#9aa3b2;");
-    tv->addWidget(nm);
-    tv->addWidget(info);
-    h->addLayout(tv, 1);
-    auto* eye = new QToolButton;
-    eye->setIcon(theme::icon(p->visible ? "eye" : "eyeoff", p->visible ? theme::text2 : QColor("#59606e"), 16));
-    eye->setToolTip(p->visible ? "Esconder" : "Mostrar");
-    eye->setCursor(Qt::PointingHandCursor);
-    connect(eye, &QToolButton::clicked, this, [this, id] {
-      int i = doc_->indexOf(id);
-      if (i >= 0) doc_->setVisible(i, !doc_->part(i)->visible);
-    });
-    h->addWidget(eye);
-    partsList_->setItemWidget(it, w);
-  }
-  partsHeader_->setText(QString("Peças  <span style='color:#9aa3b2;font-weight:400'>%1</span>").arg(doc_->count()));
-  partsHeader_->setTextFormat(Qt::RichText);
-  rebuildingList_ = false;
-  syncListSelection();
-  if (partsList_->verticalScrollBar()) partsList_->verticalScrollBar()->setValue(scroll);
-}
-
-void MainWindow::syncListSelection() {
-  rebuildingList_ = true;
-  for (int i = 0; i < partsList_->count(); ++i) partsList_->item(i)->setSelected(doc_->isSelected(i));
-  if (doc_->active() >= 0 && doc_->active() < partsList_->count())
-    partsList_->setCurrentRow(doc_->active(), QItemSelectionModel::NoUpdate);
-  rebuildingList_ = false;
-}
-
-void MainWindow::partsMenu(const QPoint& pos) {
-  auto* it = partsList_->itemAt(pos);
-  if (!it) return;
-  int i = partsList_->row(it);
-  if (!doc_->isSelected(i)) doc_->select(i);
-  int id = doc_->part(i)->id;
-  QMenu m(this);
-  m.addAction(theme::icon("frame", theme::text, 16), "Enquadrar", this, [this] { vp_->frame(true); });
-  m.addAction("Renomear…", this, [this, it] { emit partsList_->itemDoubleClicked(it); });
-  m.addAction(theme::icon("eye", theme::text, 16), "Isolar (esconder as outras)", this, [this, id] {
-    for (int k = 0; k < doc_->count(); ++k) doc_->setVisible(k, doc_->part(k)->id == id);
-  });
-  m.addAction("Mostrar todas", this, [this] { for (int k = 0; k < doc_->count(); ++k) doc_->setVisible(k, true); });
-  m.addSeparator();
-  m.addAction(theme::icon("check", theme::text, 16), "Verificar / reparar", this, [this] { setTool("check"); });
-  m.addAction(theme::icon("export", theme::text, 16), "Exportar seleção…", this, [this] { exportDialog(); });
-  m.addSeparator();
-  m.addAction(theme::icon("trash", theme::bad, 16), "Excluir", this, [this] {
-    auto sel = doc_->selection();
-    std::sort(sel.rbegin(), sel.rend());
-    doc_->begin("Excluir");
-    for (int k : sel) doc_->removePart(k);
-  });
-  m.exec(partsList_->viewport()->mapToGlobal(pos));
 }
 
 void MainWindow::scheduleCaches() {
@@ -687,7 +650,15 @@ void MainWindow::replaceWith(int i, std::vector<std::pair<Mesh, QString>> parts,
 }
 
 // ------------------------------------------------------------------ arquivos
-void MainWindow::openFiles(const QStringList& files) {
+void MainWindow::openFiles(const QStringList& all) {
+  if (all.isEmpty()) return;
+  QStringList files;
+  QString proj;
+  for (const QString& f : all) {
+    if (f.endsWith(".fractomi", Qt::CaseInsensitive)) { if (proj.isEmpty()) proj = f; }
+    else files << f;
+  }
+  if (!proj.isEmpty() && !openProject(proj)) return;
   if (files.isEmpty()) return;
   lastDir_ = QFileInfo(files.first()).absolutePath();
   saveSettings();
@@ -746,15 +717,21 @@ void MainWindow::openFiles(const QStringList& files) {
 
 void MainWindow::loadSample() {
   run<Mesh>("Criando exemplo", []() { return sampleCharacter(); }, [this](Mesh& m, double) {
+    bool wasEmpty = doc_->count() == 0 && projectPath_.isEmpty();
     doc_->begin("Exemplo");
     int i = doc_->addPart(std::move(m), "Boneco de exemplo");
     doc_->select(i);
+    if (wasEmpty) doc_->setModified(false);  // só o exemplo: nada a salvar ainda
     vp_->frame(false);
     toast("Exemplo carregado. Experimente o Corte por plano (P) ou o Contorno na superfície (L).", 0);
   });
 }
 
 bool MainWindow::exportTo(const QString& path, io::Format f, bool selectedOnly, bool separate, int resMode, double resValue, bool sync) {
+  if (separate) {  // um arquivo por peça numa pasta (mesmos nomes seguros do lote, sem subpastas)
+    BatchResult r = exportBatch(path, f, selectedOnly ? Scope::Selected : Scope::Visible, false, false, resMode, resValue, sync);
+    return !sync || (r.errors.isEmpty() && r.written > 0);
+  }
   std::vector<std::pair<MeshPtr, QString>> src;
   for (int i = 0; i < doc_->count(); ++i) {
     const Part* p = doc_->part(i);
@@ -762,7 +739,7 @@ bool MainWindow::exportTo(const QString& path, io::Format f, bool selectedOnly, 
     src.push_back({p->mesh, p->name});
   }
   if (src.empty()) { toast("Nada para exportar", 2); return false; }
-  auto work = [src, f, separate, resMode, resValue, path]() -> QString {
+  auto work = [src, f, resMode, resValue, path]() -> QString {
     std::vector<io::Part> parts;
     for (auto& [m, n] : src) {
       Mesh mm;
@@ -771,32 +748,14 @@ bool MainWindow::exportTo(const QString& path, io::Format f, bool selectedOnly, 
       else mm = *m;
       parts.push_back({n.toStdString(), std::move(mm)});
     }
-    auto write = [](const QString& file, const std::string& bytes) -> bool {
-      QFile q(file);
-      if (!q.open(QIODevice::WriteOnly)) return false;
-      return q.write(bytes.data(), qint64(bytes.size())) == qint64(bytes.size());
-    };
-    QString ext = io::formatExt(f);
     size_t tris = 0;
-    int files = 0;
-    if (separate) {
-      for (auto& p : parts) {
-        std::string bytes, err;
-        if (!io::exportBytes({p}, f, bytes, &err)) return "ERRO: " + QString::fromStdString(err);
-        QString nm = QString::fromStdString(p.name);
-        nm.replace(QRegularExpression("[\\\\/:*?\"<>|]"), "_");
-        if (!write(path + "/" + nm + "." + ext, bytes)) return "ERRO: não foi possível gravar " + nm;
-        tris += p.mesh.triCount();
-        files++;
-      }
-    } else {
-      std::string bytes, err;
-      if (!io::exportBytes(parts, f, bytes, &err)) return "ERRO: " + QString::fromStdString(err);
-      if (!write(path, bytes)) return "ERRO: não foi possível gravar o arquivo";
-      for (auto& p : parts) tris += p.mesh.triCount();
-      files = 1;
-    }
-    return QString("%1 arquivo(s), %2 triângulos").arg(files).arg(QLocale().toString(qulonglong(tris)));
+    std::string bytes, err;
+    if (!io::exportBytes(parts, f, bytes, &err)) return "ERRO: " + QString::fromStdString(err);
+    QFile q(path);
+    if (!q.open(QIODevice::WriteOnly) || q.write(bytes.data(), qint64(bytes.size())) != qint64(bytes.size()))
+      return "ERRO: não foi possível gravar o arquivo (" + q.errorString() + ")";
+    for (auto& p : parts) tris += p.mesh.triCount();
+    return QString("1 arquivo, %1 triângulos").arg(QLocale().toString(qulonglong(tris)));
   };
   if (sync) {
     QString r = work();
@@ -809,27 +768,169 @@ bool MainWindow::exportTo(const QString& path, io::Format f, bool selectedOnly, 
   return true;
 }
 
-void MainWindow::exportDialog() {
+std::vector<MainWindow::BatchFile> MainWindow::planBatch(Scope scope, bool subfolders, const QString& ext, const QString& dir, bool keepExisting) const {
+  std::vector<BatchFile> out;
+  std::map<QString, std::set<std::string>> used;  // por subpasta: nomes já usados (sem diferenciar maiúsculas)
+  auto usedIn = [&](const QString& rel) -> std::set<std::string>& {
+    auto it = used.find(rel);
+    if (it != used.end()) return it->second;
+    auto& u = used[rel];
+    if (keepExisting && !dir.isEmpty()) {  // arquivos que já existem na pasta não são sobrescritos
+      QDir d(rel.isEmpty() ? dir : dir + "/" + rel);
+      for (auto& e : d.entryList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot)) u.insert(names::lowerAscii(e.toStdString()));
+    }
+    return u;
+  };
+  // pasta da camada → subpasta sanitizada (nomes repetidos entre irmãs recebem sufixo)
+  std::map<int, QString> folderDir;
+  std::function<QString(int)> dirOf = [&](int fid) -> QString {
+    if (!subfolders || !fid) return QString();
+    auto it = folderDir.find(fid);
+    if (it != folderDir.end()) return it->second;
+    const Folder* f = doc_->folder(fid);
+    if (!f) return QString();
+    QString parent = dirOf(f->parent);
+    std::string safe = names::sanitize(f->name.toStdString(), "Pasta");
+    QString nm = QString::fromStdString(names::uniqueName(safe, "", usedIn(parent)));
+    QString rel = parent.isEmpty() ? nm : parent + "/" + nm;
+    folderDir[fid] = rel;
+    return rel;
+  };
+  if (subfolders) for (auto& e : doc_->layout()) if (e.ref.folder) dirOf(e.ref.id);  // pastas na ordem da árvore
+  for (int i = 0; i < doc_->count(); ++i) {
+    const Part* p = doc_->part(i);
+    if (scope == Scope::Visible && !p->visible) continue;
+    if (scope == Scope::Selected && !doc_->isSelected(i)) continue;
+    BatchFile b;
+    b.mesh = p->mesh;
+    b.layer = p->name;
+    b.relDir = dirOf(p->folder);
+    std::string safe = names::sanitize(p->name.toStdString(), "peca");
+    b.fileName = QString::fromStdString(names::uniqueName(safe, ext.toStdString(), usedIn(b.relDir)));
+    out.push_back(std::move(b));
+  }
+  return out;
+}
+
+MainWindow::BatchResult MainWindow::exportBatch(const QString& dir, io::Format f, Scope scope, bool subfolders, bool keepExisting, int resMode,
+                                                 double resValue, bool sync) {
+  auto plan = planBatch(scope, subfolders, io::formatExt(f), dir, keepExisting);
+  BatchResult empty;
+  empty.dir = dir;
+  if (plan.empty()) { toast("Nenhuma camada para exportar com essa opção", 2); empty.errors << "nenhuma camada"; return empty; }
+  auto work = [plan, dir, f, resMode, resValue]() -> BatchResult {
+    BatchResult r;
+    r.dir = dir;
+    for (auto& b : plan) {
+      QString rel = b.relDir.isEmpty() ? b.fileName : b.relDir + "/" + b.fileName;
+      QString target = dir + "/" + rel;
+      if (!b.relDir.isEmpty() && !QDir().mkpath(dir + "/" + b.relDir)) { r.errors << rel + ": não foi possível criar a pasta"; continue; }
+      Mesh mm;
+      if (resMode == 1) mm = refineUniform(*b.mesh, float(resValue), 30000000);
+      else if (resMode == 2) { mm = *b.mesh; for (int k = 0; k < int(resValue); ++k) mm = subdivide(mm, true, 40); }
+      else mm = *b.mesh;
+      std::string bytes, err;
+      size_t tris = mm.triCount();
+      if (!io::exportBytes({{b.layer.toStdString(), std::move(mm)}}, f, bytes, &err)) { r.errors << rel + ": " + QString::fromStdString(err); continue; }
+      QFile q(target);
+      if (!q.open(QIODevice::WriteOnly) || q.write(bytes.data(), qint64(bytes.size())) != qint64(bytes.size())) {
+        r.errors << rel + ": " + q.errorString();
+        continue;
+      }
+      r.written++;
+      r.tris += tris;
+      r.files << rel;
+      QString plain = b.layer + "." + io::formatExt(f);
+      if (b.fileName != plain) r.renamed << QString("“%1” → %2").arg(b.layer, b.fileName);
+    }
+    return r;
+  };
+  if (sync) return work();
+  run<BatchResult>("Exportando em lote", work, [this](BatchResult& r, double secs) { showBatchReport(r, secs); });
+  return empty;
+}
+
+void MainWindow::showBatchReport(const BatchResult& r, double secs) {
+  if (r.errors.isEmpty()) toast(QString("Exportado ✓ %1 arquivo(s), %2 triângulos (%3 s)").arg(r.written).arg(QLocale().toString(qulonglong(r.tris))).arg(secs, 0, 'f', 1), 1);
+  else toast(QString("Exportação em lote: %1 arquivo(s) gravado(s), %2 erro(s)").arg(r.written).arg(r.errors.size()), 3);
+  if (qApp->property("autotest").toBool()) return;
+  QMessageBox box(this);
+  box.setWindowTitle("Exportação em lote");
+  box.setIcon(r.errors.isEmpty() ? QMessageBox::Information : QMessageBox::Warning);
+  box.setText(QString("<b>%1 arquivo(s) exportado(s)</b>%2<br>em <i>%3</i>")
+                  .arg(r.written)
+                  .arg(r.errors.isEmpty() ? QString() : QString(" · <span style='color:#ff5d6c'>%1 erro(s)</span>").arg(r.errors.size()))
+                  .arg(QDir::toNativeSeparators(r.dir).toHtmlEscaped()));
+  QString info;
+  if (!r.renamed.isEmpty()) info = QString("%1 nome(s) ajustado(s) para valer como nome de arquivo.").arg(r.renamed.size());
+  box.setInformativeText(info);
+  QStringList det;
+  if (!r.errors.isEmpty()) det << "ERROS:" << r.errors << "";
+  det << "ARQUIVOS:" << r.files;
+  if (!r.renamed.isEmpty()) det << "" << "NOMES AJUSTADOS:" << r.renamed;
+  box.setDetailedText(det.join("\n"));
+  auto* open = box.addButton("Abrir pasta", QMessageBox::ActionRole);
+  box.addButton(QMessageBox::Ok);
+  box.exec();
+  if (box.clickedButton() == open) QDesktopServices::openUrl(QUrl::fromLocalFile(r.dir));
+}
+
+void MainWindow::exportDialog(bool batch) {
   if (doc_->count() == 0) { toast("Abra ou crie um modelo antes de exportar", 2); return; }
   QDialog d(this);
   d.setWindowTitle("Exportar");
-  d.setMinimumWidth(460);
+  d.setMinimumWidth(500);
   auto* v = new QVBoxLayout(&d);
   v->setContentsMargins(18, 16, 18, 16);
-  v->setSpacing(12);
+  v->setSpacing(10);
   auto* t = new QLabel("Exportar peças");
   t->setObjectName("title");
   v->addWidget(t);
+  auto* mode = new Segmented({"Arquivo único / seleção", "Em lote — um arquivo por camada"}, {"export", "files"});
+  mode->setObjectName("exportMode");
+  mode->setIndex(batch ? 1 : 0);
+  v->addWidget(mode);
   auto* fmt = new QComboBox;
   fmt->addItems({"STL binário (recomendado para fatiadores)", "STL ASCII (texto)", "OBJ", "PLY binário", "3MF (mm, várias peças)", "GLB (glTF binário)"});
   v->addWidget(mutedLabel("Formato"));
   v->addWidget(fmt);
+  // --- arquivo único (como antes)
+  auto* single = new QWidget;
+  auto* sv = new QVBoxLayout(single);
+  sv->setContentsMargins(0, 0, 0, 0);
+  sv->setSpacing(8);
   auto* scope = new Segmented({"Peças visíveis", "Só selecionadas"});
   scope->setIndex(doc_->selection().empty() ? 0 : 1);
-  v->addWidget(mutedLabel("O que exportar"));
-  v->addWidget(scope);
+  sv->addWidget(mutedLabel("O que exportar"));
+  sv->addWidget(scope);
   auto* sep = new Toggle("Um arquivo por peça", false);
-  v->addWidget(sep);
+  sv->addWidget(sep);
+  v->addWidget(single);
+  // --- lote
+  auto* bw = new QWidget;
+  bw->setObjectName("batchBox");
+  auto* bl = new QVBoxLayout(bw);
+  bl->setContentsMargins(0, 0, 0, 0);
+  bl->setSpacing(8);
+  auto* bscope = new Segmented({"Todas as camadas", "Só visíveis", "Só selecionadas"});
+  bscope->setObjectName("batchScope");
+  bl->addWidget(mutedLabel("Camadas"));
+  bl->addWidget(bscope);
+  auto* subf = new Toggle("Pastas das camadas viram subpastas", true);
+  subf->setObjectName("batchSubfolders");
+  subf->setToolTip("A estrutura de pastas do painel Camadas é recriada no disco");
+  bl->addWidget(subf);
+  auto* keep = new Toggle("Não sobrescrever arquivos existentes (renomeia)", false);
+  keep->setObjectName("batchKeep");
+  bl->addWidget(keep);
+  auto* preview = new QLabel;
+  preview->setObjectName("batchPreview");
+  preview->setTextFormat(Qt::RichText);
+  preview->setWordWrap(true);
+  preview->setStyleSheet("background:#14171c;border:1px solid #2b303a;border-radius:8px;padding:8px 10px;font-size:12px;color:#c3c9d4;");
+  bl->addWidget(preview);
+  v->addWidget(bw);
+  // --- resolução (os dois modos)
   v->addWidget(mutedLabel("Resolução"));
   auto* res = new Segmented({"Original", "Alta resolução", "Suavizada"});
   v->addWidget(res);
@@ -840,19 +941,49 @@ void MainWindow::exportDialog() {
   v->addWidget(edge);
   v->addWidget(lv);
   auto* est = mutedLabel("");
+  est->setWordWrap(true);
   v->addWidget(est);
+  auto bScope = [&] { return bscope->index() == 0 ? Scope::All : bscope->index() == 1 ? Scope::Visible : Scope::Selected; };
   auto updEst = [&] {
+    bool b = mode->index() == 1;
+    single->setVisible(!b);
+    bw->setVisible(b);
     size_t tris = 0;
-    for (int i = 0; i < doc_->count(); ++i)
-      if (scope->index() == 1 ? doc_->isSelected(i) : doc_->part(i)->visible) tris += doc_->part(i)->mesh->triCount();
+    int nParts = 0;
+    for (int i = 0; i < doc_->count(); ++i) {
+      bool in = b ? (bScope() == Scope::All || (bScope() == Scope::Visible ? doc_->part(i)->visible : doc_->isSelected(i)))
+                  : (scope->index() == 1 ? doc_->isSelected(i) : doc_->part(i)->visible);
+      if (in) { tris += doc_->part(i)->mesh->triCount(); ++nParts; }
+    }
     edge->setVisible(res->index() == 1);
     lv->setVisible(res->index() == 2);
     QString s = QString("Triângulos atuais: %1").arg(QLocale().toString(qulonglong(tris)));
     if (res->index() == 2) s += QString(" → cerca de %1").arg(QLocale().toString(qulonglong(tris * size_t(std::pow(4, lv->value())))));
     if (res->index() == 1) s += " → divide os triângulos até nenhum lado passar da aresta máxima (forma idêntica, mais detalhe para escultura/fatiamento).";
     est->setText(s);
+    if (b) {
+      auto plan = planBatch(bScope(), subf->isChecked(), io::formatExt(io::Format(fmt->currentIndex())));
+      std::set<QString> dirs;
+      for (auto& p : plan) if (!p.relDir.isEmpty()) dirs.insert(p.relDir);
+      QString html = QString("<b>%1 arquivo(s)</b>%2 — nomes iguais aos das camadas, ajustados para valer no Windows:<br>")
+                         .arg(plan.size())
+                         .arg(dirs.empty() ? QString() : QString(" em %1 subpasta(s)").arg(dirs.size()));
+      int shown = 0;
+      for (auto& p : plan) {
+        if (++shown > 7) { html += QString("<span style='color:#6b7383'>… e mais %1</span>").arg(plan.size() - 7); break; }
+        QString rel = (p.relDir.isEmpty() ? QString() : p.relDir + "/") + p.fileName;
+        html += "<span style='color:#8f9dff'>▸</span> " + rel.toHtmlEscaped() + "<br>";
+      }
+      if (plan.empty()) html = "<span style='color:#ffb04a'>Nenhuma camada com essa opção.</span>";
+      preview->setText(html);
+    }
+    d.adjustSize();
   };
+  connect(mode, &Segmented::changed, &d, updEst);
   connect(scope, &Segmented::changed, &d, updEst);
+  connect(bscope, &Segmented::changed, &d, updEst);
+  connect(subf, &Toggle::toggled, &d, updEst);
+  connect(fmt, &QComboBox::currentIndexChanged, &d, updEst);
   connect(res, &Segmented::changed, &d, updEst);
   connect(lv, &NumField::changed, &d, updEst);
   updEst();
@@ -868,19 +999,27 @@ void MainWindow::exportDialog() {
   if (d.exec() != QDialog::Accepted) return;
   io::Format f = io::Format(fmt->currentIndex());
   QString ext = io::formatExt(f);
+  double rv = res->index() == 1 ? edge->value() : lv->value();
+  if (mode->index() == 1) {
+    QString dir = QFileDialog::getExistingDirectory(this, "Pasta para a exportação em lote", lastDir_);
+    if (dir.isEmpty()) return;
+    lastDir_ = dir;
+    saveSettings();
+    exportBatch(dir, f, bScope(), subf->isChecked(), keep->isChecked(), res->index(), rv, false);
+    return;
+  }
   QString path;
   if (sep->isChecked()) {
     path = QFileDialog::getExistingDirectory(this, "Pasta para os arquivos", lastDir_);
   } else {
-    QString base = doc_->activePart() ? doc_->activePart()->name : "modelo";
-    base.replace(QRegularExpression("[\\\\/:*?\"<>|]"), "_");
+    QString base = QString::fromStdString(names::sanitize((doc_->activePart() ? doc_->activePart()->name : QString("modelo")).toStdString(), "modelo"));
     path = QFileDialog::getSaveFileName(this, "Salvar como", lastDir_ + "/" + base + "." + ext, QString("*.%1").arg(ext));
     if (!path.isEmpty() && !path.endsWith("." + ext, Qt::CaseInsensitive)) path += "." + ext;
   }
   if (path.isEmpty()) return;
   lastDir_ = sep->isChecked() ? path : QFileInfo(path).absolutePath();
   saveSettings();
-  exportTo(path, f, scope->index() == 1, sep->isChecked(), res->index(), res->index() == 1 ? edge->value() : lv->value(), false);
+  exportTo(path, f, scope->index() == 1, sep->isChecked(), res->index(), rv, false);
 }
 
 // ------------------------------------------------------------------ eventos
@@ -895,16 +1034,20 @@ void MainWindow::dropEvent(QDropEvent* e) {
 
 void MainWindow::closeEvent(QCloseEvent* e) {
   saveSettings();
-  if (doc_->modified() && doc_->count() > 0 && !qApp->property("autotest").toBool()) {
-    auto r = QMessageBox::question(this, "Sair", "Sair do Fractomi? Peças não exportadas serão perdidas.", QMessageBox::Yes | QMessageBox::No);
-    if (r != QMessageBox::Yes) { e->ignore(); return; }
+  if (busy_ && !qApp->property("autotest").toBool()) {
+    toast("Aguarde terminar “" + busyLabel_ + "” antes de sair", 2);
+    e->ignore();
+    return;
   }
+  if (!confirmDiscard("sair")) { e->ignore(); return; }
   e->accept();
 }
 
 void MainWindow::loadSettings() {
   QSettings s;
   lastDir_ = s.value("lastDir", QDir::homePath()).toString();
+  recent_ = s.value("recentProjects").toStringList();
+  rebuildRecentMenu();
   int nav = s.value("nav", 0).toInt();
   navCombo_->setCurrentIndex(std::clamp(nav, 0, 3));
   vp_->preset = NavPreset(navCombo_->currentIndex());
