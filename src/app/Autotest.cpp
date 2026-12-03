@@ -774,10 +774,19 @@ bool MainWindow::autotest(const QString& dir) {
       QRectF a = hl->current();
       setTool("check");
       bool started = hl->sliding();
-      pump(70);
+      // amostra o primeiro quadro em movimento (passos curtos: não depende da velocidade da máquina)
+      QElapsedTimer et;
+      et.start();
       QRectF mid = hl->current();
+      while (et.elapsed() < 400 && hl->sliding() && std::abs(mid.top() - a.top()) < 2) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+        QThread::msleep(2);
+        mid = hl->current();
+      }
+      qint64 midMs = et.elapsed();
       QRectF goal = hl->targetRect();
-      bool between = mid.top() > a.top() + 1 && mid.top() < goal.top() - 1 && !mid.isNull();
+      bool between = hl->sliding() && mid.top() > a.top() + 1 && mid.top() < goal.top() - 1 && !mid.isNull();
+      if (!between) L.line(QString("  destaque: amostra em %1 ms, topo %2 (de %3 até %4)").arg(midMs).arg(mid.top()).arg(a.top()).arg(goal.top()));
       setTool("plane");  // clique rápido no meio do caminho
       QRectF afterRetarget = hl->current();
       bool continuous = std::abs(afterRetarget.top() - mid.top()) < 3;

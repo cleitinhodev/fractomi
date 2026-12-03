@@ -66,4 +66,5 @@ Regras: trabalhar só neste branch; não mexer em main, tags existentes nem no r
 - [x] Destaque da ferramenta: QVariantAnimation 200 ms OutCubic, redireciona do ponto atual, reduzido = pula; sem fundo :checked.
 - [x] Ajuda (seção Camadas e pastas reescrita, nova seção Projetos, lote em Exportar, atalhos; 23 seções, 19 imagens), README, LEIA-ME, versão 1.1.0.
 - [x] Autoteste Linux: 57 verificações, 0 falhas (seção 12 nova); núcleo 147 ok.
-- [ ] Windows + wine, pacote, push do branch, pre-release v1.1.0
+- [x] Windows (MinGW) + wine: núcleo 147 ok, autoteste 57 ok, abertura normal ok; pacote Fractomi-1.1.0-Windows-x64.zip
+- [ ] Push do branch e pre-release v1.1.0
