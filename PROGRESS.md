@@ -53,7 +53,7 @@
 - [x] Pacotes: /workspace/fractomi-entrega/Fractomi-1.0.0-Windows-x64.zip (~15 MB) e -Linux-x64.tar.gz.
 - [x] Publicado: https://github.com/cleitinhodev/fractomi — release v1.0.0.
 
-## v1.1.0 (branch `v1.1.0`, dez/2026) — em andamento
+## v1.1.0 (branch `v1.1.0`, dez/2026) — pré-lançamento publicado
 Regras: trabalhar só neste branch; não mexer em main, tags existentes nem no release v1.0.0; sem force-push.
 - [x] Núcleo: `core/FileNames` (nomes seguros p/ Windows, únicos) e `core/Project` (.fractomi versionado,
       blocos, zlib, CRC) + testes (147 ok).
@@ -67,4 +67,4 @@ Regras: trabalhar só neste branch; não mexer em main, tags existentes nem no r
 - [x] Ajuda (seção Camadas e pastas reescrita, nova seção Projetos, lote em Exportar, atalhos; 23 seções, 19 imagens), README, LEIA-ME, versão 1.1.0.
 - [x] Autoteste Linux: 57 verificações, 0 falhas (seção 12 nova); núcleo 147 ok.
 - [x] Windows (MinGW) + wine: núcleo 147 ok, autoteste 57 ok, abertura normal ok; pacote Fractomi-1.1.0-Windows-x64.zip
-- [ ] Push do branch e pre-release v1.1.0
+- [x] Branch v1.1.0 publicado; pre-release https://github.com/cleitinhodev/fractomi/releases/tag/v1.1.0 (zip + SHA256SUMS.txt); 1.0.0 continua Latest.
