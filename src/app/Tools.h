@@ -7,6 +7,10 @@
 #include "core/Cuts.h"
 #include "core/Sculpt.h"
 #include "core/SurfaceCut.h"
+#include "core/Shapes.h"
+#include "core/EditMesh.h"
+#include <map>
+#include <set>
 
 class NumField;
 class Vec3Field;
@@ -15,6 +19,7 @@ class Toggle;
 class Segmented;
 class QLabel;
 class QPushButton;
+class QGridLayout;
 
 /// Parâmetros de encaixe (snap) compartilhados
 struct SnapSettings { bool on = false; float step = 1.0f; float angle = 15.0f; };
@@ -533,4 +538,179 @@ class MeasureTool : public Tool {
   r3d::vec3 hoverP_{0};
   QLabel *dist_ = nullptr, *dims_ = nullptr;
   void update();
+};
+
+// ---------------------------------------------------------------- Adicionar forma (primitivas)
+class AddTool : public Tool {
+  Q_OBJECT
+  friend class MainWindow;
+
+ public:
+  using Tool::Tool;
+  QString key() const override { return "add"; }
+  QString title() const override { return "Adicionar forma"; }
+  QString iconName() const override { return "addshape"; }
+  QString shortcut() const override { return "Shift+A"; }
+  QString tip() const override { return "Cria cubos, cilindros, esferas, cones, toros e outras formas como camadas novas."; }
+  QString onboarding() const override;
+  QList<MouseHint> hints() const override;
+  void activate() override;
+  bool press(QMouseEvent*) override;
+  bool move(QMouseEvent*) override;
+  int hoverPart() const override { return hover_; }
+  void docChanged() override;
+  /// adiciona a forma (com os parâmetros padrão ou os atuais) como camada nova; devolve o índice
+  int addShape(r3d::shapes::Kind k);
+  /// altera um parâmetro da última forma (painel "Ajustar última operação")
+  void adjust(const r3d::shapes::Params& p);
+  const r3d::shapes::Params& lastParams() const { return params_; }
+  int lastPartId() const { return lastId_; }
+  bool canAdjust() const;
+
+ protected:
+  QWidget* createPanel() override;
+
+ private:
+  int hover_ = -1;
+  int lastId_ = -1;
+  uint64_t lastVer_ = 0;
+  r3d::shapes::Params params_;
+  r3d::vec3 loc_{0};
+  bool syncing_ = false;
+  class Card* adjCard_ = nullptr;
+  QLabel *adjInfo_ = nullptr, *adjWarn_ = nullptr;
+  std::map<QString, QWidget*> fields_;
+  void syncPanel();
+  void readPanel();
+  void regenerate();
+};
+
+// ---------------------------------------------------------------- Modo de edição (vértices, arestas, faces)
+class EditTool : public Tool {
+  Q_OBJECT
+  friend class MainWindow;
+
+ public:
+  using Tool::Tool;
+  enum class Mode { Vert = 0, Edge = 1, Face = 2 };
+  QString key() const override { return "edit"; }
+  QString title() const override { return "Editar malha"; }
+  QString iconName() const override { return "editmesh"; }
+  QString shortcut() const override { return "Tab"; }
+  QString tip() const override { return "Modo de edição: selecione vértices, arestas ou faces para mover, extrudar, subdividir, cortar com a faca e excluir."; }
+  QString onboarding() const override;
+  QList<MouseHint> hints() const override;
+  void activate() override;
+  void deactivate() override;
+  bool press(QMouseEvent*) override;
+  bool move(QMouseEvent*) override;
+  bool release(QMouseEvent*) override;
+  bool rightClick(QMouseEvent*) override;
+  bool key(QKeyEvent*) override;
+  void drawGL(Renderer&) override;
+  void paint(QPainter&) override;
+  const GpuMesh* overrideGpu(int partIndex) override;
+  void selectionChanged() override;
+  void docChanged() override;
+
+  // ---- API (também usada pelo autoteste)
+  bool editing() const { return partId_ >= 0; }
+  int partId() const { return partId_; }
+  Mode mode() const { return mode_; }
+  void setMode(Mode m);
+  const std::vector<int>& groups() const { return groups_; }
+  size_t edgeCount() const { return edges_.size(); }
+  int faceCount() const;
+  std::vector<uint32_t> selectedVerts() const;   // vértices envolvidos na seleção (qualquer modo)
+  std::vector<uint32_t> selectedTris() const;    // triângulos das faces selecionadas (ou cobertos pela seleção)
+  int selectedCount() const;                     // elementos no modo atual
+  void selectAll(bool on);
+  void selectVerts(const std::vector<uint32_t>& v, bool add = false);
+  void selectFaces(const std::vector<int>& groups, bool add = false);
+  void selectFaceByNormal(const r3d::vec3& n, bool add = false);  // autoteste: face cuja normal é n
+  void selectLinked();
+  void boxSelect(const QRectF& r, bool add);
+  void transformSelected(const r3d::mat4& M, const QString& label);
+  bool extrude(float distance);                  // distance > 0: aplica direto (painel/autoteste)
+  bool subdivide();
+  bool knifeLine(const r3d::vec3& a, const r3d::vec3& b, const r3d::vec3& viewDir);
+  bool connectVerts();
+  bool deleteSel(int what);                      // 0 vértices, 1 arestas, 2 faces
+  bool dissolve();
+  bool mergeCenter();
+  bool mergeDistance(float d);
+  bool closeHoles();                             // "Fechar malha automaticamente"
+  void setXray(bool on);
+
+ protected:
+  QWidget* createPanel() override;
+
+ private:
+  int partId_ = -1;
+  uint64_t ver_ = 0;
+  r3d::MeshPtr mesh_;
+  std::vector<int> groups_;
+  std::vector<std::pair<uint32_t, uint32_t>> edges_;
+  std::map<std::pair<int, uint64_t>, std::vector<int>> groupCache_;
+  Mode mode_ = Mode::Vert;
+  std::vector<uint8_t> vsel_;
+  std::set<uint64_t> esel_;
+  std::set<int> fsel_;
+  bool xray_ = false;
+  // prévia (arrastando / G R S)
+  bool previewing_ = false;
+  r3d::Mesh work_;
+  GpuMesh gpu_;
+  bool gpuFull_ = false;
+  std::vector<uint32_t> gpuTris_;
+  std::vector<uint32_t> moving_, movingTris_;
+  GpuMesh selGpu_;
+  bool selGpuDirty_ = true;
+  // gizmo e modal
+  Gizmo giz_;
+  bool dragging_ = false;
+  r3d::vec3 pivot_{0};
+  char modal_ = 0;
+  int lock_ = -1;  // 0..2 = X/Y/Z, 3 = normal
+  r3d::vec3 nAxis_{0, 0, 1};
+  QString typed_;
+  QPointF modalStart_, modalCur_;
+  bool extruding_ = false;
+  r3d::MeshPtr beforeExtrude_;
+  std::vector<int> groupsBeforeExtrude_;
+  // caixa
+  bool boxing_ = false, pressed_ = false;
+  QPointF boxA_, boxB_;
+  bool pressShift_ = false;
+  // faca
+  bool knife_ = false;
+  std::vector<r3d::vec3> knifePts_, knifeDirs_;
+  bool knifeHover_ = false;
+  r3d::vec3 knifeHoverP_{0};
+  // painel
+  Segmented* modeSeg_ = nullptr;
+  QLabel *info_ = nullptr, *health_ = nullptr;
+  class Toggle* xrayT_ = nullptr;
+  class NumField* mergeDist_ = nullptr;
+  class QPushButton* closeBtn_ = nullptr;
+
+  const Part* part() const;
+  int partIndex() const;
+  void load(int index);
+  void unload();
+  void rebuildDerived();
+  void setResult(const r3d::edit::Result& r, const QString& label, bool selectFromResult = true);
+  void updatePanel();
+  void updatePivot();
+  r3d::mat4 modalMatrix() const;
+  void startModal(char m);
+  void finishModal(bool apply);
+  void updatePreview(const r3d::mat4& M);
+  void endPreview();
+  bool pickElement(const QPointF& p, bool add);
+  bool visibleVert(const r3d::vec3& p) const;
+  void convertSelection(Mode from, Mode to);
+  void deleteMenu();
+  void mergeMenu();
+  bool applyKnife();
 };

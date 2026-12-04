@@ -12,7 +12,9 @@
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QInputDialog>
+#include <QAbstractSpinBox>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
@@ -130,7 +132,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   vp_ = new Viewport(doc_, this);
   tools_ = {new SelectTool(this), new PlaneTool(this),     new CircleTool(this),  new ContourTool(this),
             new BrushTool(this),  new ConnectorTool(this), new BooleanTool(this), new SculptTool(this),
-            new MeshTool(this),   new CheckTool(this),     new MeasureTool(this)};
+            new MeshTool(this),   new CheckTool(this),     new MeasureTool(this), new AddTool(this),
+            new EditTool(this)};
 
   auto* root = new QWidget;
   root->setObjectName("root");
@@ -198,6 +201,21 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   sc(QKeySequence("Ctrl+Y"), [this] { if (!busy_) doc_->redo(); });
   sc(QKeySequence(Qt::Key_F1), [this] { showHelp(); });
   sc(QKeySequence("Ctrl+G"), [this] { groupSelection(); });
+  sc(QKeySequence("Shift+A"), [this] {
+    if (busy_) return;
+    QWidget* f = QApplication::focusWidget();
+    if (qobject_cast<QLineEdit*>(f) || qobject_cast<QAbstractSpinBox*>(f)) return;
+    setTool("add");
+  });
+  sc(QKeySequence(Qt::Key_Tab), [this] {
+    QWidget* f = QApplication::focusWidget();
+    if (f && f != vp_ && !vp_->isAncestorOf(f) && (qobject_cast<QLineEdit*>(f) || qobject_cast<QAbstractSpinBox*>(f))) {
+      f->nextInFocusChain()->setFocus(Qt::TabFocusReason);
+      return;
+    }
+    if (busy_) return;
+    setTool(tool_ == toolByKey("edit") ? "select" : "edit");
+  });
   sc(QKeySequence("Ctrl+Shift+E"), [this] { if (!busy_ && doc_->count()) exportDialog(true); });
 
   connect(doc_, &Document::modifiedChanged, this, [this] { updateTitle(); });
@@ -363,6 +381,8 @@ QWidget* MainWindow::buildLeftBar() {
   add("connector");
   add("boolean");
   section("Modelagem");
+  add("add");
+  add("edit");
   add("sculpt");
   add("mesh");
   section("Análise");
@@ -588,7 +608,11 @@ void MainWindow::updateHints() {
 void MainWindow::keyPressEvent(QKeyEvent* e) {
   if (e->modifiers() == Qt::NoModifier || e->modifiers() == Qt::KeypadModifier) {
     for (Tool* t : tools_)
-      if (!t->shortcut().isEmpty() && e->key() == QKeySequence(t->shortcut())[0].key()) { setTool(t->key()); return; }
+      if (!t->shortcut().isEmpty() && QKeySequence(t->shortcut())[0].keyboardModifiers() == Qt::NoModifier &&
+          QKeySequence(t->shortcut())[0].key() != Qt::Key_Tab && e->key() == QKeySequence(t->shortcut())[0].key()) {
+        setTool(t->key());
+        return;
+      }
   }
   if (e->key() == Qt::Key_Escape && tool_ != toolByKey("select")) { setTool("select"); return; }
   QMainWindow::keyPressEvent(e);

@@ -47,8 +47,8 @@ void Document::setModified(bool m) {
   emit modifiedChanged(m);
 }
 
-void Document::beginMerge(const QString& label) {
-  if (!undo_.empty() && undo_.back().label == label && redo_.empty() && mergeClock_.isValid() && mergeClock_.elapsed() < 1500) {
+void Document::beginMerge(const QString& label, int windowMs) {
+  if (!undo_.empty() && undo_.back().label == label && redo_.empty() && mergeClock_.isValid() && mergeClock_.elapsed() < windowMs) {
     mergeClock_.restart();
     return;
   }

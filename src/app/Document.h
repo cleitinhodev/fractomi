@@ -79,7 +79,7 @@ class Document : public QObject {
   // ---- edição (cada uma cria um passo de desfazer quando undoLabel não é vazio)
   void begin(const QString& label);  // instantâneo antes de alterar
   /// como begin, mas junta edições seguidas com o mesmo rótulo (campos numéricos)
-  void beginMerge(const QString& label);
+  void beginMerge(const QString& label, int windowMs = 1500);
   int addPart(r3d::Mesh m, const QString& name, int colorIndex = -1);
   void setMesh(int i, r3d::Mesh m);
   void setMeshPtr(int i, r3d::MeshPtr m);
