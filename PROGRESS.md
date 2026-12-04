@@ -69,7 +69,7 @@ Regras: trabalhar só neste branch; não mexer em main, tags existentes nem no r
 - [x] Windows (MinGW) + wine: núcleo 147 ok, autoteste 57 ok, abertura normal ok; pacote Fractomi-1.1.0-Windows-x64.zip
 - [x] Branch v1.1.0 publicado; pre-release https://github.com/cleitinhodev/fractomi/releases/tag/v1.1.0 (zip + SHA256SUMS.txt); 1.0.0 continua Latest.
 
-## v1.2.0 (branch `v1.2.0`, a partir de `v1.1.0`, dez/2026) — em andamento
+## v1.2.0 (branch `v1.2.0`, a partir de `v1.1.0`, dez/2026) — concluído
 Regras: trabalhar só neste branch; não mexer em main, v1.1.0, tags/releases existentes; sem force-push.
 - [x] Núcleo: `core/Shapes` (12 primitivas paramétricas fechadas), `core/EditMesh` (faces coplanares, extrudar,
       subdividir, faca, ligar vértices, excluir, dissolver, fundir), `core/Cleanup` (cascas/faces internas,
@@ -81,4 +81,7 @@ Regras: trabalhar só neste branch; não mexer em main, v1.1.0, tags/releases ex
 - [x] Saúde da malha: faixa de aviso quando uma peça fecha→abre + "Fechar malha automaticamente"; aviso e fechamento
       automático na janela Exportar (único e lote); cartão no modo de edição
 - [x] Ajuda: 4 seções novas (27) + imagens; README, LEIA-ME, versão 1.2.0; autoteste seção 13 (Linux 0 falhas, core 230 ok)
-- [ ] wine (core, GUI, abrir), pacote Windows, push do branch, pre-release v1.2.0
+- [x] Testes: core 230 ok (Linux e wine), GUI 79 ok / 0 falhas (Linux e wine), abrir no wine ok
+- [x] Pacote `Fractomi-1.2.0-Windows-x64.zip` + SHA256SUMS.txt; branch `v1.2.0` publicado; pre-release v1.2.0 (v1.0.0 continua Latest)
+- Limites conhecidos: faces do modo de edição não vão para o projeto (recalculadas ao abrir: faces coplanares vizinhas se juntam);
+  extrudar só faces; modo de edição até 400 mil triângulos; autointerseções até 3 milhões de triângulos (sob demanda).
