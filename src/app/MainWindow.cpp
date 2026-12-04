@@ -10,6 +10,7 @@
 #include <QDragEnterEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QAbstractSpinBox>
@@ -155,6 +156,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     rebuildPartsList();
     scheduleCaches();
     updateStats();
+    updateHealth();
     if (tool_) tool_->docChanged();
   });
   connect(doc_, &Document::selectionChanged, this, [this] {
@@ -171,6 +173,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   connect(doc_, &Document::cachesReady, this, [this] {
     rebuildPartsList();
     updateStats();
+    updateHealth();
   });
   connect(doc_, &Document::historyChanged, this, [this] {
     undoBtn_->setEnabled(doc_->canUndo());
@@ -606,6 +609,8 @@ void MainWindow::updateHints() {
 }
 
 void MainWindow::keyPressEvent(QKeyEvent* e) {
+  // modo de edição: as teclas (G, E, K, M, J, L, 1-3…) são dele mesmo com o foco no painel
+  if (tool_ && tool_ == toolByKey("edit") && !busy_ && tool_->key(e)) { vp_->update(); return; }
   if (e->modifiers() == Qt::NoModifier || e->modifiers() == Qt::KeypadModifier) {
     for (Tool* t : tools_)
       if (!t->shortcut().isEmpty() && QKeySequence(t->shortcut())[0].keyboardModifiers() == Qt::NoModifier &&
@@ -989,7 +994,25 @@ void MainWindow::exportDialog(bool batch) {
   auto* est = mutedLabel("");
   est->setWordWrap(true);
   v->addWidget(est);
+  // --- saúde: peças abertas no que vai ser exportado
+  auto* healthBox = new QFrame;
+  healthBox->setObjectName("exportHealth");
+  healthBox->setStyleSheet("#exportHealth{background:#2a1418;border:1px solid #7a2a36;border-radius:8px;}");
+  auto* hl = new QVBoxLayout(healthBox);
+  hl->setContentsMargins(10, 8, 10, 8);
+  hl->setSpacing(6);
+  auto* healthMsg = new QLabel;
+  healthMsg->setObjectName("exportHealthMsg");
+  healthMsg->setTextFormat(Qt::RichText);
+  healthMsg->setWordWrap(true);
+  auto* autoClose = new Toggle("Fechar malhas abertas automaticamente antes de exportar", true);
+  autoClose->setObjectName("exportAutoClose");
+  hl->addWidget(healthMsg);
+  hl->addWidget(autoClose);
+  v->addWidget(healthBox);
+  healthBox->hide();
   auto bScope = [&] { return bscope->index() == 0 ? Scope::All : bscope->index() == 1 ? Scope::Visible : Scope::Selected; };
+  auto curScope = [&] { return mode->index() == 1 ? bScope() : (scope->index() == 1 ? Scope::Selected : Scope::Visible); };
   auto updEst = [&] {
     bool b = mode->index() == 1;
     single->setVisible(!b);
@@ -1007,6 +1030,20 @@ void MainWindow::exportDialog(bool batch) {
     if (res->index() == 2) s += QString(" → cerca de %1").arg(QLocale().toString(qulonglong(tris * size_t(std::pow(4, lv->value())))));
     if (res->index() == 1) s += " → divide os triângulos até nenhum lado passar da aresta máxima (forma idêntica, mais detalhe para escultura/fatiamento).";
     est->setText(s);
+    {
+      auto open = openParts(partsInScope(curScope()));
+      healthBox->setVisible(!open.empty());
+      if (!open.empty()) {
+        QStringList nm;
+        for (int i : open) { if (nm.size() == 3) { nm << "…"; break; } nm << "“" + doc_->part(i)->name.toHtmlEscaped() + "”"; }
+        bool print = fmt->currentIndex() <= 1 || fmt->currentIndex() == 4;
+        healthMsg->setText(QString("<span style='color:#ff8c97;font-weight:600'>⚠ %1 peça(s) com malha aberta:</span> %2.<br>"
+                                   "<span style='color:#d9b6bb'>%3</span>")
+                               .arg(open.size()).arg(nm.join(", "))
+                               .arg(print ? "Fatiadores podem recusar ou imprimir com falhas."
+                                          : "Este formato aceita malha aberta; para imprimir, feche."));
+      }
+    }
     if (b) {
       auto plan = planBatch(bScope(), subf->isChecked(), io::formatExt(io::Format(fmt->currentIndex())));
       std::set<QString> dirs;
@@ -1044,6 +1081,10 @@ void MainWindow::exportDialog(bool batch) {
   connect(ok, &QPushButton::clicked, &d, &QDialog::accept);
   if (d.exec() != QDialog::Accepted) return;
   io::Format f = io::Format(fmt->currentIndex());
+  if (healthBox->isVisible() && autoClose->isChecked() && autoCloseParts(partsInScope(curScope())) > 0) {
+    if (QMessageBox::question(this, "Exportar", "Algumas peças continuam abertas mesmo após o fechamento automático.\nExportar assim mesmo?") != QMessageBox::Yes)
+      return;
+  }
   QString ext = io::formatExt(f);
   double rv = res->index() == 1 ? edge->value() : lv->value();
   if (mode->index() == 1) {

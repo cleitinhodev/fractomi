@@ -9,6 +9,7 @@
 #include "core/SurfaceCut.h"
 #include "core/Shapes.h"
 #include "core/EditMesh.h"
+#include "core/Cleanup.h"
 #include <map>
 #include <set>
 
@@ -508,6 +509,31 @@ class CheckTool : public Tool {
   QLabel* report_ = nullptr;
   QLabel* badge_ = nullptr;
   void refreshReport();
+
+ public:
+  // ---- limpeza interna / autointerseções (API usada também pelo autoteste)
+  void analyzeCleanup();      // em segundo plano; mostra a prévia em vermelho
+  bool applyCleanup();        // aplica a última análise (desfazível)
+  void mergeOverlaps();       // une partes soltas que se sobrepõem (booleana)
+  void findSelfIntersections();
+  const r3d::cleanup::Analysis* cleanupAnalysis() const { return ana_.get(); }
+  long long selfIntersections() const { return isecCount_; }
+  r3d::cleanup::Options& cleanupOptions() { return opt_; }
+
+ private:
+  r3d::cleanup::Options opt_;
+  std::shared_ptr<r3d::cleanup::Analysis> ana_;
+  int anaId_ = -1;
+  uint64_t anaVer_ = 0;
+  GpuMesh anaGpu_;
+  bool anaDirty_ = false;
+  std::vector<r3d::vec3> isecSegs_;
+  long long isecCount_ = -2;  // -2 = não verificado
+  int isecId_ = -1;
+  uint64_t isecVer_ = 0;
+  QLabel *cleanInfo_ = nullptr, *isecInfo_ = nullptr;
+  class QPushButton* cleanApply_ = nullptr;
+  void invalidateCleanup();
 };
 
 // ---------------------------------------------------------------- Medir
@@ -651,7 +677,9 @@ class EditTool : public Tool {
   r3d::MeshPtr mesh_;
   std::vector<int> groups_;
   std::vector<std::pair<uint32_t, uint32_t>> edges_;
-  std::map<std::pair<int, uint64_t>, std::vector<int>> groupCache_;
+  // faces (grupos) por malha: a mesma malha volta com desfazer/refazer, então as faces voltam idênticas
+  std::map<const r3d::Mesh*, std::pair<std::weak_ptr<const r3d::Mesh>, std::vector<int>>> groupCache_;
+  void cacheGroups(const r3d::MeshPtr& m, const std::vector<int>& g);
   Mode mode_ = Mode::Vert;
   std::vector<uint8_t> vsel_;
   std::set<uint64_t> esel_;
@@ -677,7 +705,10 @@ class EditTool : public Tool {
   QPointF modalStart_, modalCur_;
   bool extruding_ = false;
   r3d::MeshPtr beforeExtrude_;
-  std::vector<int> groupsBeforeExtrude_;
+  std::vector<uint8_t> selBeforeV_;
+  std::set<uint64_t> selBeforeE_;
+  std::set<int> selBeforeF_;
+  void startExtrude();
   // caixa
   bool boxing_ = false, pressed_ = false;
   QPointF boxA_, boxB_;

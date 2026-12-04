@@ -267,6 +267,66 @@ Colocar, ajustar e aplicar podem ser desfeitos com <b>Ctrl+Z</b>.</p>
 </ul>
 )"},
 
+{"add", "Adicionar forma (Shift+A)", "addshape", R"(
+<h1>Adicionar forma <span class=key>Shift+A</span></h1>
+)" IMG("adicionar_forma", "Formas prontas, cada uma numa camada nova, com o painel “Ajustar última operação”.") R"(
+<p>Cria formas básicas — como no Blender — cada uma numa <b>camada nova</b>, já <b>fechada (estanque)</b>: serve de base para
+modelar, como peça para <b>Booleanas</b> (unir, subtrair, interseção) ou como gabarito para cortes.</p>
+<table class=grid>
+<tr><td><b>Cubo</b></td><td>tamanho X/Y/Z e divisões por eixo</td><td><b>Cilindro</b></td><td>vértices (lados), raio, altura, tampa</td></tr>
+<tr><td><b>Cone</b></td><td>raio da base e do topo (tronco de cone)</td><td><b>Esfera UV</b></td><td>segmentos e anéis</td></tr>
+<tr><td><b>Icosfera</b></td><td>subdivisões (1–6): triângulos uniformes</td><td><b>Toro</b></td><td>raio maior/menor, segmentos</td></tr>
+<tr><td><b>Plano / grade</b></td><td>divisões X/Y; espessura opcional</td><td><b>Círculo / disco</b></td><td>vértices, preenchido ou anel</td></tr>
+<tr><td><b>Tubo</b></td><td>raio externo e interno (cano)</td><td><b>Cápsula</b></td><td>raio, altura, anéis</td></tr>
+<tr><td><b>Cunha</b></td><td>rampa (prisma triangular)</td><td><b>Pirâmide / prisma</b></td><td>número de lados e raio do topo</td></tr>
+</table>
+<h3>Ajustar última operação</h3>
+<ul>
+<li>Logo depois de criar, o cartão <b>Ajustar última operação</b> mostra os parâmetros da forma: tamanho, raio, altura, número
+de <b>vértices</b>, <b>anéis</b>, <b>subdivisões</b>, <b>tampa</b> (N-ágono, Leque ou Nenhuma) e posição. A forma muda na hora.</li>
+<li>Todos os ajustes viram <b>um único passo</b> de desfazer. Depois que você edita a peça com outra ferramenta, o cartão fecha
+(a forma deixou de ser “a última operação”).</li>
+<li>A forma nasce à direita do que já existe na cena, apoiada no chão (Z = 0).</li>
+</ul>
+)" TIP("Formas abertas (plano sem espessura, círculo sem preenchimento, cilindro sem tampa) aparecem com aviso: não são sólidas e não imprimem nem entram em booleanas. Dê espessura ao plano ou use tampa para fechar.") R"(
+)"},
+
+{"edit", "Modo de edição (Tab)", "editmesh", R"(
+<h1>Modo de edição <span class=key>Tab</span></h1>
+)" IMG("modo_edicao", "Modo de edição em faces: faces de cima selecionadas, com o gizmo.") R"(
+<p>Edita a malha da peça ativa por <b>vértices</b>, <b>arestas</b> ou <b>faces</b>. Uma <b>face</b> aqui é um grupo de
+triângulos no mesmo plano (o quadrado de um cubo é uma face só). <b>Tab</b> entra e sai.</p>
+<h3>Selecionar</h3>
+<ul>
+<li><span class=key>1</span> vértices · <span class=key>2</span> arestas · <span class=key>3</span> faces (a seleção é convertida ao trocar).</li>
+<li><b>Clique</b> seleciona; <b>Shift+clique</b> soma/retira. <b>Arraste no vazio</b> para selecionar em <b>caixa</b>.</li>
+<li>A caixa pega só o que está <b>visível</b>; ligue <b>Selecionar através (raio-X)</b> (<span class=key>Alt+Z</span>) para pegar também o que está atrás.</li>
+<li><span class=key>A</span> tudo · <span class=key>Alt+A</span> nada · <span class=key>Ctrl+I</span> inverter · <span class=key>L</span> conectados sob o cursor · <span class=key>Ctrl+L</span> conectados à seleção.</li>
+</ul>
+<h3>Mover, girar, escalar</h3>
+<ul>
+<li>Use o <b>gizmo</b> ou <span class=key>G</span> <span class=key>R</span> <span class=key>S</span>. Durante o movimento:
+<span class=key>X</span> <span class=key>Y</span> <span class=key>Z</span> travam o eixo, <span class=key>N</span> usa a <b>normal</b> da seleção,
+digite um valor (ex.: <b>G Z 5 Enter</b> sobe 5 mm). Clique ou <b>Enter</b> confirma; botão direito ou <b>Esc</b> cancela.</li>
+<li><b>Mover pela normal</b> no painel desloca a seleção uma distância exata.</li>
+</ul>
+<h3>Modelar</h3>
+<ul>
+<li><b>Extrudar</b> <span class=key>E</span>: puxa as faces selecionadas criando paredes novas; já sai movendo pela normal
+(digite a distância). Esc cancela sem deixar faces duplicadas. A peça continua fechada.</li>
+<li><b>Subdividir</b>: cada face selecionada vira 4 (quadrados viram 4 quadrados); as vizinhas são ajustadas para não abrir fendas.</li>
+<li><b>Faca</b> <span class=key>K</span>: clique pontos na superfície e <b>Enter</b> — corta as faces ao longo da linha
+(com faces selecionadas, corta só nelas). <b>Backspace</b> desfaz o último ponto.</li>
+<li><b>Ligar vértices</b> <span class=key>J</span>: com 2 vértices da mesma face selecionados, divide a face com uma aresta nova.</li>
+<li><b>Excluir</b> <span class=key>X</span>/<span class=key>Del</span>: vértices, arestas ou faces (abre buracos — veja <b>Saúde da malha</b>)
+ou <b>Dissolver</b>: remove vértices refazendo as faces em volta (continua fechada) ou junta faces vizinhas.</li>
+<li><b>Fundir</b> <span class=key>M</span>: <b>no centro</b> (junta os vértices selecionados num só) ou <b>por distância</b>
+(solda vértices mais próximos que a distância — na seleção ou na peça toda).</li>
+</ul>
+<p>Tudo se desfaz com <b>Ctrl+Z</b>. O modo de edição aceita peças de até 400 mil triângulos; acima disso use Malha/Esculpir.</p>
+)" TIP("Extrudar só existe para faces: extrudar vértices ou arestas soltos cria geometria sem volume, que não imprime. Selecione as faces (tecla 3) e use E.") R"(
+)"},
+
 {"check", "Verificar e reparar (Q)", "check", R"(
 <h1>Verificar e reparar <span class=key>Q</span></h1>
 )" IMG("verificar", "Diagnóstico da peça: estanque, bordas abertas, volume e tamanho.") R"(
@@ -277,7 +337,52 @@ partes soltas, volume, área e tamanho.</li>
 <li>Na vista, bordas abertas aparecem em <span style='color:#ff5d6c'>vermelho</span> e arestas problemáticas em
 <span style='color:#ffb04a'>laranja</span>.</li>
 <li><b>Reparar automaticamente</b> faz tudo; ou use só <b>Fechar buracos</b>, <b>Corrigir orientação</b> ou <b>Soldar vértices próximos</b>.</li>
+<li>Mais abaixo: <b>Limpeza interna</b> (restos de modelagem escondidos dentro) e <b>Autointerseções e sobreposições</b>.</li>
 </ul>
+)"},
+
+{"cleanup", "Limpeza interna", "broom", R"(
+<h1>Limpeza interna</h1>
+)" IMG("limpeza_interna", "Prévia em vermelho do que está sobrando dentro da peça: uma caixa escondida e uma parede solta.") R"(
+<p>Alguns modelos chegam com <b>restos de modelagem dentro</b>: peças inteiras escondidas, paredes soltas, faces repetidas.
+O fatiador às vezes imprime isso como paredes internas ou erra o preenchimento. A limpeza deixa <b>só a superfície de fora</b>.</p>
+<ol>
+<li>Abra <b>Verificar e reparar</b> (<span class=key>Q</span>) e selecione a peça.</li>
+<li>No cartão <b>Limpeza interna</b>, escolha o que remover:
+ <ul>
+ <li><b>Partes escondidas dentro</b>: cascas inteiras dentro de outra parte;</li>
+ <li><b>Paredes e faces internas</b>: faces soltas dentro do volume;</li>
+ <li><b>Faces duplicadas</b> e <b>triângulos degenerados</b> (sem área);</li>
+ <li><b>Manter ocos intencionais</b>: cavidades com as normais para dentro (peça oca de propósito) ficam.</li>
+ </ul></li>
+<li><b>Analisar interior</b>: o que vai sair aparece em <span style='color:#ff5d6c'>vermelho</span> (mesmo atrás das paredes),
+com um resumo (quantas cascas, faces, vértices soltos).</li>
+<li><b>Limpar</b> aplica. Ctrl+Z desfaz.</li>
+</ol>
+<h3>Autointerseções e sobreposições</h3>
+<ul>
+<li><b>Procurar autointerseções</b> marca em vermelho onde triângulos da peça se atravessam (comum quando várias partes
+foram “encostadas” sem unir).</li>
+<li><b>Unir partes sobrepostas</b> faz a <b>união booleana</b> das partes soltas que se cruzam: sobra uma única casca externa,
+sem nada por dentro. As partes precisam estar fechadas (use Reparar antes, se preciso).</li>
+</ul>
+)" TIP("Ordem que costuma resolver modelos baixados: Reparar automaticamente → Analisar interior → Limpar → (se ainda houver interseções) Unir partes sobrepostas.") R"(
+)"},
+
+{"health", "Saúde da malha", "health", R"(
+<h1>Saúde da malha</h1>
+)" IMG("saude_malha", "Aviso na vista: a face de cima foi excluída e a peça ficou aberta.") R"(
+<p>O Fractomi acompanha se cada peça continua <b>fechada (estanque)</b>. Na lista de camadas aparece
+<span style='color:#3ecf8e'>● estanque</span> ou <span style='color:#ff5d6c'>● aberta</span>.</p>
+<ul>
+<li>Se uma edição <b>abre</b> uma peça que estava fechada (excluir faces, cortes, limpeza…), aparece um <b>aviso no topo da vista</b>
+com <b>Fechar malha automaticamente</b> (preenche os buracos e acerta as normais; se não bastar, faz o reparo completo),
+<b>Detalhes</b> (abre Verificar e reparar) e ✕ para dispensar.</li>
+<li>No <b>modo de edição</b>, o cartão <b>Saúde da malha</b> mostra o estado da peça e o mesmo botão.</li>
+<li>Antes de exportar, a janela <b>Exportar</b> avisa quais peças estão abertas e oferece
+<b>Fechar malhas abertas automaticamente antes de exportar</b> — no arquivo único e no lote.</li>
+</ul>
+)" IMG("exportar_saude", "Exportar: aviso de peça aberta com a opção de fechar automaticamente.") R"(
 )"},
 
 {"measure", "Medir (T)", "measure", R"(
@@ -404,6 +509,8 @@ para a mesma pasta.</li>
 <li>No fim aparece um <b>relatório</b>: quantos arquivos foram gravados, o que foi renomeado, eventuais erros e um botão
 <b>Abrir pasta</b>.</li>
 </ol>
+<p><b>Peças abertas</b>: se alguma peça do que vai ser exportado não estiver fechada, a janela mostra um aviso e a opção
+<b>Fechar malhas abertas automaticamente antes de exportar</b> (ligada por padrão). Veja <b>Saúde da malha</b>.</p>
 <p>Os nomes vêm dos nomes das camadas, ajustados para valer no Windows: caracteres proibidos (<b>&lt; &gt; : " / \ | ? *</b>) viram
 “_”, espaços e pontos no fim são removidos, nomes reservados (CON, PRN, AUX, NUL, COM1–9, LPT1–9) ganham “_” na frente, nomes
 vazios viram “peca” e nomes repetidos ganham “(2)”, “(3)”…</p>
@@ -436,6 +543,16 @@ coração pulsando. Desligue em computadores mais fracos: sem efeitos, <b>nenhum
 <tr><td>)" K("O") R"(</td><td>Booleanas</td><td>)" K("K") R"(</td><td>Esculpir</td></tr>
 <tr><td>)" K("M") R"(</td><td>Malha</td><td>)" K("Q") R"(</td><td>Verificar e reparar</td></tr>
 <tr><td>)" K("T") R"(</td><td>Medir</td><td>)" K("Esc") R"(</td><td>Voltar a Selecionar / cancelar</td></tr>
+<tr><td>)" K("Shift+A") R"(</td><td>Adicionar forma</td><td>)" K("Tab") R"(</td><td>Entrar/sair do modo de edição</td></tr>
+</table>
+<h3>Modo de edição</h3>
+<table class=grid>
+<tr><td>)" K("1") R"( )" K("2") R"( )" K("3") R"(</td><td>Vértices / arestas / faces</td><td>)" K("A") R"( / )" K("Alt+A") R"( / )" K("Ctrl+I") R"(</td><td>Tudo / nada / inverter</td></tr>
+<tr><td>)" K("G") R"( )" K("R") R"( )" K("S") R"(</td><td>Mover / girar / escalar</td><td>)" K("X") K("Y") K("Z") R"( / )" K("N") R"(</td><td>Travar eixo / normal</td></tr>
+<tr><td>)" K("E") R"(</td><td>Extrudar faces</td><td>)" K("K") R"(</td><td>Faca (Enter corta)</td></tr>
+<tr><td>)" K("J") R"(</td><td>Ligar 2 vértices</td><td>)" K("X") R"( / )" K("Del") R"(</td><td>Excluir / dissolver</td></tr>
+<tr><td>)" K("M") R"(</td><td>Fundir (centro / distância)</td><td>)" K("L") R"( / )" K("Ctrl+L") R"(</td><td>Selecionar conectados</td></tr>
+<tr><td>Arrastar no vazio</td><td>Seleção em caixa</td><td>)" K("Alt+Z") R"(</td><td>Raio-X (selecionar através)</td></tr>
 </table>
 <h3>Arquivo e edição</h3>
 <table class=grid>

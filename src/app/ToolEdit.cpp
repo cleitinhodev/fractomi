@@ -82,11 +82,12 @@ void EditTool::load(int index) {
   partId_ = p->id;
   ver_ = p->version;
   mesh_ = p->mesh;
-  auto it = groupCache_.find({p->id, p->version});
-  if (it != groupCache_.end() && it->second.size() == mesh_->triCount()) groups_ = it->second;
+  auto it = groupCache_.find(mesh_.get());
+  if (it != groupCache_.end() && !it->second.first.expired() && it->second.first.lock() == mesh_ && it->second.second.size() == mesh_->triCount())
+    groups_ = it->second.second;
   else {
     groups_ = planarGroups(*mesh_);
-    groupCache_[{p->id, p->version}] = groups_;
+    cacheGroups(mesh_, groups_);
   }
   if (!same || vsel_.size() != mesh_->V.size()) {
     vsel_.assign(mesh_->V.size(), 0);
@@ -94,6 +95,11 @@ void EditTool::load(int index) {
     fsel_.clear();
   }
   rebuildDerived();
+}
+
+void EditTool::cacheGroups(const MeshPtr& m, const std::vector<int>& g) {
+  for (auto it = groupCache_.begin(); it != groupCache_.end();) it = it->second.first.expired() ? groupCache_.erase(it) : std::next(it);
+  groupCache_[m.get()] = {m, g};
 }
 
 void EditTool::rebuildDerived() {
@@ -431,7 +437,7 @@ void EditTool::setResult(const Result& r, const QString& label, bool selectFromR
   doc()->begin(label);
   doc()->setMesh(i, r.mesh);
   const Part* p = doc()->part(i);
-  groupCache_[{p->id, p->version}] = r.groups;
+  cacheGroups(p->mesh, r.groups);
   ver_ = p->version;
   mesh_ = p->mesh;
   groups_ = r.groups;
@@ -462,8 +468,7 @@ void EditTool::setResult(const Result& r, const QString& label, bool selectFromR
   updatePivot();
   updatePanel();
   // saúde: avisa se a operação abriu a malha
-  bool closed = check(*mesh_).watertight;
-  if (wasClosed && !closed) toast("⚠ A malha ficou aberta — não dá para exportar para impressão assim. Use “Fechar malha automaticamente”.", 2);
+  (void)wasClosed;  // o aviso de malha aberta aparece na faixa da vista (MainWindow::updateHealth)
   refresh();
 }
 
@@ -504,6 +509,21 @@ bool EditTool::extrude(float distance) {
     updatePivot();
   }
   return true;
+}
+
+void EditTool::startExtrude() {
+  // E: extruda e já começa a mover pela normal (Esc/botão direito desfaz a extrusão e devolve a seleção)
+  auto v = vsel_;
+  auto e = esel_;
+  auto f = fsel_;
+  if (!extrude(0)) return;
+  selBeforeV_ = std::move(v);
+  selBeforeE_ = std::move(e);
+  selBeforeF_ = std::move(f);
+  extruding_ = true;
+  beforeExtrude_ = mesh_;
+  startModal('g');
+  lock_ = 3;
 }
 
 bool EditTool::subdivide() {
@@ -777,7 +797,15 @@ void EditTool::finishModal(bool apply) {
     // extrusão cancelada (ou sem deslocamento): volta ao que era antes, sem deixar faces duplicadas
     int i = partIndex();
     if (i >= 0 && beforeExtrude_) {
-      doc()->undo();
+      doc()->undo();  // volta à malha (e às faces) de antes do E
+      if (mesh_ && selBeforeV_.size() == mesh_->V.size()) {
+        vsel_ = selBeforeV_;
+        esel_ = selBeforeE_;
+        fsel_ = selBeforeF_;
+        selGpuDirty_ = true;
+        updatePivot();
+        updatePanel();
+      }
       toast("Extrusão cancelada", 0);
     }
     beforeExtrude_.reset();
@@ -945,15 +973,7 @@ bool EditTool::key(QKeyEvent* e) {
   if (!editing()) return false;
   if (mods == Qt::NoModifier && !keypad && (k == Qt::Key_1 || k == Qt::Key_2 || k == Qt::Key_3)) { setMode(Mode(k - Qt::Key_1)); return true; }
   if (mods == Qt::NoModifier && (k == Qt::Key_G || k == Qt::Key_R || k == Qt::Key_S)) { startModal(char(k == Qt::Key_G ? 'g' : k == Qt::Key_R ? 'r' : 's')); return true; }
-  if (mods == Qt::NoModifier && k == Qt::Key_E) {
-    if (!extrude(0)) return true;
-    // E: extruda e já começa a mover pela normal (cancelar desfaz a extrusão)
-    extruding_ = true;
-    beforeExtrude_ = mesh_;
-    startModal('g');
-    lock_ = 3;
-    return true;
-  }
+  if (mods == Qt::NoModifier && k == Qt::Key_E) { startExtrude(); return true; }
   if (mods == Qt::NoModifier && k == Qt::Key_K) { knife_ = true; knifePts_.clear(); knifeDirs_.clear(); emit hintsChanged(); status("Faca: clique pontos na superfície · Enter corta · Esc cancela"); return true; }
   if (mods == Qt::NoModifier && k == Qt::Key_J) { connectVerts(); return true; }
   if ((mods == Qt::NoModifier && k == Qt::Key_X) || k == Qt::Key_Delete) { deleteMenu(); return true; }
@@ -1076,7 +1096,7 @@ void EditTool::paint(QPainter& p) {
   p.setFont(f);
   QRectF r(vp()->width() / 2.0 - 110, 10, 220, 24);
   p.setPen(Qt::NoPen);
-  p.setBrush(QColor(255, 165, 61, 40));
+  p.setBrush(QColor(30, 22, 12, 220));
   p.drawRoundedRect(r, 12, 12);
   p.setPen(kSelCol);
   p.drawText(r, Qt::AlignCenter, lbl);
@@ -1146,12 +1166,15 @@ QWidget* EditTool::createPanel() {
   auto* c1 = new Card("Transformar", "move");
   auto* tg = new QGridLayout;
   tg->setSpacing(6);
-  auto* bg = makeButton("Mover (G)", "move", "chip");
-  auto* br = makeButton("Girar (R)", "rotate", "chip");
-  auto* bs = makeButton("Escalar (S)", "scale", "chip");
+  auto* bg = makeButton("Mover", "move", "chip");
+  auto* br = makeButton("Girar", "rotate", "chip");
+  auto* bs = makeButton("Escalar", "scale", "chip");
   connect(bg, &QPushButton::clicked, this, [this] { vp()->setFocus(); startModal('g'); });
   connect(br, &QPushButton::clicked, this, [this] { vp()->setFocus(); startModal('r'); });
   connect(bs, &QPushButton::clicked, this, [this] { vp()->setFocus(); startModal('s'); });
+  bg->setToolTip("Mover a seleção (G)");
+  br->setToolTip("Girar a seleção (R)");
+  bs->setToolTip("Escalar a seleção (S)");
   tg->addWidget(bg, 0, 0);
   tg->addWidget(br, 0, 1);
   tg->addWidget(bs, 0, 2);
@@ -1173,11 +1196,7 @@ QWidget* EditTool::createPanel() {
   auto* ext = makeButton("Extrudar (E)", "extrude", "chip");
   connect(ext, &QPushButton::clicked, this, [this] {
     vp()->setFocus();
-    if (!extrude(0)) return;
-    extruding_ = true;
-    beforeExtrude_ = mesh_;
-    startModal('g');
-    lock_ = 3;
+    startExtrude();
   });
   auto* sub = makeButton("Subdividir", "subdivide", "chip");
   connect(sub, &QPushButton::clicked, this, [this] { subdivide(); });

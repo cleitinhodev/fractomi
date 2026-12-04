@@ -43,6 +43,8 @@ class Viewport : public QOpenGLWidget {
   void clearToasts();
   void setHintCard(const QString& title, const QString& body, const QString& icon);
   void setBottomBar(QWidget* w);
+  void setTopBanner(QWidget* w) { topBanner_ = w; layoutOverlays(); }
+  void layoutOverlaysPublic() { layoutOverlays(); }
   QString glInfo() const { return R.glInfo(); }
   bool glOk() const { return R.ok(); }
   QImage grabFrame() { return grabFramebuffer(); }
@@ -93,6 +95,7 @@ class Viewport : public QOpenGLWidget {
   QFrame* hintCard_ = nullptr;
   QLabel *hintTitle_ = nullptr, *hintBody_ = nullptr, *hintIcon_ = nullptr;
   QWidget* bottomBar_ = nullptr;
+  QWidget* topBanner_ = nullptr;
   QWidget* navBox_ = nullptr;
   QList<QWidget*> toasts_;
   void layoutOverlays();

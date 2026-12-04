@@ -18,4 +18,9 @@
   <file alias="exportar.png">help/exportar.png</file>
   <file alias="camadas.png">help/camadas.png</file>
   <file alias="exportar_lote.png">help/exportar_lote.png</file>
+  <file alias="adicionar_forma.png">help/adicionar_forma.png</file>
+  <file alias="modo_edicao.png">help/modo_edicao.png</file>
+  <file alias="limpeza_interna.png">help/limpeza_interna.png</file>
+  <file alias="saude_malha.png">help/saude_malha.png</file>
+  <file alias="exportar_saude.png">help/exportar_saude.png</file>
 </qresource></RCC>

@@ -103,6 +103,18 @@ void Viewport::layoutOverlays() {
     bottomBar_->adjustSize();
     bottomBar_->move((width() - bottomBar_->width()) / 2, height() - bottomBar_->height() - 16);
   }
+  if (topBanner_ && topBanner_->isVisible()) {
+    topBanner_->setMaximumWidth(std::min(620, width() - 40));
+    topBanner_->adjustSize();
+    int x = (width() - topBanner_->width()) / 2, y = 44;
+    QRect hc = hintCard_->isVisible() ? hintCard_->geometry() : QRect();
+    if (!hc.isNull() && x < hc.right() + 12) {
+      if (hc.right() + 12 + topBanner_->width() <= width() - 70) x = hc.right() + 12;  // ao lado do cartão de dica
+      else y = hc.bottom() + 10;  // embaixo dele
+    }
+    topBanner_->move(x, y);
+    topBanner_->raise();
+  }
   // avisos: no rodapé, acima da barra de ações, o mais novo embaixo
   int y = height() - 16 - (bottomBar_ && bottomBar_->isVisible() ? bottomBar_->height() + 12 : 0);
   for (int k = int(toasts_.size()) - 1; k >= 0; --k) {

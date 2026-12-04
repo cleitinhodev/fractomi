@@ -480,6 +480,13 @@ int main() {
     auto kn = knife(box, g, kp, &allow, -1);
     int ng5 = kn.ok ? *std::max_element(kn.groups.begin(), kn.groups.end()) + 1 : 0;
     CHECK(kn.ok && solid(kn.mesh, "faca") && ng5 == 7 && kn.selVerts.size() >= 2, "faca divide a face de cima em 2 (faces %d, novos %zu)", ng5, kn.selVerts.size());
+    {  // pontos exatamente nas quinas da face: só ela é dividida (as vizinhas que só encostam ficam inteiras)
+      AABB bb = box.bbox();
+      KnifePlane kc{vec3(1, 0, 0), 1.0f, vec3(1, bb.lo.y, bb.hi.z), vec3(1, bb.hi.y, bb.hi.z)};
+      auto kq = knife(box, g, kc, nullptr, int(topTris[0]));
+      int ngq = kq.ok ? *std::max_element(kq.groups.begin(), kq.groups.end()) + 1 : 0;
+      CHECK(kq.ok && solid(kq.mesh, "faca nas quinas") && ngq == 7, "faca de borda a borda divide só a face clicada (faces %d)", ngq);
+    }
     auto knAll = knife(box, g, KnifePlane{vec3(0, 0, 1), 4.0f, vec3(0), vec3(0)}, nullptr, -1);
     int ng6 = knAll.ok ? *std::max_element(knAll.groups.begin(), knAll.groups.end()) + 1 : 0;
     CHECK(knAll.ok && solid(knAll.mesh, "faca em volta") && ng6 == 10, "faca em volta do cubo: 4 laterais divididas (faces %d)", ng6);

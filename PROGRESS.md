@@ -74,8 +74,11 @@ Regras: trabalhar só neste branch; não mexer em main, v1.1.0, tags/releases ex
 - [x] Núcleo: `core/Shapes` (12 primitivas paramétricas fechadas), `core/EditMesh` (faces coplanares, extrudar,
       subdividir, faca, ligar vértices, excluir, dissolver, fundir), `core/Cleanup` (cascas/faces internas,
       duplicadas, degenerados, vértices soltos; autointerseções) + testes (229 ok).
-- [ ] Ferramenta "Adicionar forma" (Shift+A) com painel "Ajustar última operação"
-- [ ] Modo de edição (Tab): vértice/aresta/face (1/2/3), clique/Shift/caixa, G/R/S, E, K, J, X, M, subdividir
-- [ ] Limpeza interna no Verificar (prévia + relatório), autointerseções
-- [ ] Saúde da malha: aviso quando uma peça fica aberta + "Fechar malha automaticamente"; checagem antes de exportar (inclusive lote)
-- [ ] Ajuda, README, LEIA-ME, versão 1.2.0, autotestes, Linux + wine, pacote, pre-release v1.2.0
+- [x] Ferramenta "Adicionar forma" (Shift+A) com painel "Ajustar última operação" (um passo de desfazer)
+- [x] Modo de edição (Tab): vértice/aresta/face (1/2/3), clique/Shift/caixa (raio-X), G/R/S + gizmo, E, K, J, X, M, subdividir,
+      dissolver; faces guardadas por malha (desfazer volta às mesmas faces); teclas valem com foco no painel
+- [x] Limpeza interna no Verificar (prévia vermelha + resumo), autointerseções, unir partes sobrepostas
+- [x] Saúde da malha: faixa de aviso quando uma peça fecha→abre + "Fechar malha automaticamente"; aviso e fechamento
+      automático na janela Exportar (único e lote); cartão no modo de edição
+- [x] Ajuda: 4 seções novas (27) + imagens; README, LEIA-ME, versão 1.2.0; autoteste seção 13 (Linux 0 falhas, core 230 ok)
+- [ ] wine (core, GUI, abrir), pacote Windows, push do branch, pre-release v1.2.0

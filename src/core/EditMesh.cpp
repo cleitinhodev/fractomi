@@ -520,7 +520,8 @@ Result knife(const Mesh& m, const std::vector<int>& groups, const KnifePlane& kp
     if (!strict || pts.size() < 2) continue;
     float t0 = 1e30f, t1 = -1e30f;
     for (auto& p : pts) { float tt = tOf(p); t0 = std::min(t0, tt); t1 = std::max(t1, tt); }
-    if (t1 < -tEps || t0 > 1 + tEps) continue;
+    // precisa cruzar o trecho de verdade: faces vizinhas que só encostam numa ponta (quina) ficam de fora
+    if (ab2 > 1e-20f && (t1 < tEps || t0 > 1 - tEps)) continue;
     cand[t] = 1;
   }
   // só a faixa conectada ao triângulo inicial

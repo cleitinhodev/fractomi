@@ -1,4 +1,4 @@
-FRACTOMI 1.1.0 — corte, encaixes e preparo de modelos 3D para impressão
+FRACTOMI 1.2.0 — corte, encaixes e preparo de modelos 3D para impressão
 =======================================================================
 Desenvolvido por: CleitinhoDEV
 Site: https://www.bugzinho.com/   ·   Apoie: https://www.bugzinho.com/donate
@@ -33,7 +33,12 @@ FERRAMENTAS (atalho)
   O  Booleanas — unir, subtrair, interseção entre peças.
   K  Esculpir — desenhar, inflar, suavizar, achatar, puxar, beliscar (teclas 1–6).
   M  Malha — subdividir, alta resolução, suavizar, inverter normais, separar/juntar.
-  Q  Verificar e reparar — mostra se a peça está estanque e repara.
+  Q  Verificar e reparar — mostra se a peça está estanque e repara;
+     Limpeza interna e autointerseções (veja abaixo).
+  Shift+A  Adicionar forma — cubo, cilindro, cone, esferas, toro, plano, disco,
+     tubo, cápsula, cunha, pirâmide (camada nova, já fechada). "Ajustar última
+     operação" muda tamanho, raio, vértices, anéis, subdivisões e tampa.
+  Tab  Modo de edição — veja MODO DE EDIÇÃO abaixo.
   T  Medir — distância entre dois pontos e dimensões da peça.
   Esc volta para Selecionar. Ctrl+Z / Ctrl+Shift+Z desfazem/refazem (60 passos).
 
@@ -46,6 +51,25 @@ PROJETOS E CAMADAS (novo na 1.1.0)
   seleciona nem edita). Esconder/bloquear uma pasta vale para o conteúdo.
   Exportar em lote (Ctrl+Shift+E): um arquivo por camada com o nome dela,
   pastas viram subpastas, prévia dos nomes e relatório no fim.
+
+MODO DE EDIÇÃO (novo na 1.2.0)
+  Tab entra/sai. 1 vértices, 2 arestas, 3 faces (face = grupo plano de triângulos).
+  Clique seleciona, Shift soma, arrastar no vazio = caixa (Alt+Z = raio-X).
+  A tudo, Alt+A nada, Ctrl+I inverte, L / Ctrl+L conectados.
+  G/R/S move/gira/escala (X/Y/Z trava, N = normal, digite o valor, Enter).
+  E extruda faces; Subdividir; K faca (clique pontos, Enter corta);
+  J liga 2 vértices; X/Del exclui ou dissolve; M funde (centro ou distância).
+  Ctrl+Z desfaz tudo. Peças de até 400 mil triângulos.
+
+LIMPEZA INTERNA E SAÚDE DA MALHA (novo na 1.2.0)
+  Verificar e reparar (Q) > Limpeza interna > Analisar interior: o que está
+  sobrando DENTRO da peça (partes escondidas, paredes internas, faces duplicadas,
+  degenerados) aparece em vermelho; Limpar remove. Ocos intencionais ficam.
+  "Procurar autointerseções" e "Unir partes sobrepostas" resolvem partes
+  encostadas umas nas outras.
+  Se uma edição deixar a peça aberta, aparece um aviso na vista com
+  "Fechar malha automaticamente". Ao exportar (único ou em lote), peças abertas
+  são avisadas e fechadas antes de gravar (opção ligada por padrão).
 
 ENCAIXES
   1. Corte a peça. As duas metades ficam no mesmo lugar.

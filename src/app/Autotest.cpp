@@ -25,6 +25,8 @@
 #include "core/Subdivide.h"
 #include "core/Bool.h"
 #include "core/Prims.h"
+#include "core/Shapes.h"
+#include "core/MeshOps.h"
 #include "core/Project.h"
 #include "Layers.h"
 #include <QSplitter>
@@ -466,7 +468,7 @@ bool MainWindow::autotest(const QString& dir) {
     // ajuda
     showHelp("connectors");
     HelpWindow* hw = helpWindow();
-    L.check(hw && hw->isVisible() && hw->sectionCount() >= 23, QString("ajuda aberta com %1 seções").arg(hw ? hw->sectionCount() : 0));
+    L.check(hw && hw->isVisible() && hw->sectionCount() >= 27, QString("ajuda aberta com %1 seções").arg(hw ? hw->sectionCount() : 0));
     int missing = 0, imgs = 0;
     QRegularExpression re(":/help/([a-z_0-9]+)\\.png");
     for (auto& sec : helpSections())
@@ -802,6 +804,357 @@ bool MainWindow::autotest(const QString& dir) {
       L.check(started && between && continuous && landed && jumped,
               QString("destaque: desliza %1 · posição intermediária %2 · redireciona sem pular %3 · chega no alvo %4 · reduzido pula direto %5")
                   .arg(started).arg(between).arg(continuous).arg(landed).arg(jumped));
+    }
+  }
+
+  // 13. v1.2.0 — formas (Adicionar), modo de edição, limpeza interna, saúde da malha
+  {
+    L.line("== 13. v1.2.0");
+    auto* at = static_cast<AddTool*>(toolByKey("add"));
+    auto* et = static_cast<EditTool*>(toolByKey("edit"));
+    auto* ct = static_cast<CheckTool*>(toolByKey("check"));
+    auto cat = [](std::vector<Mesh> list) {
+      Mesh out;
+      for (auto& m : list) {
+        uint32_t o = uint32_t(out.V.size());
+        out.V.insert(out.V.end(), m.V.begin(), m.V.end());
+        for (auto f : m.F) out.F.push_back(f + o);
+      }
+      return out;
+    };
+    auto rep = [&](int i) { doc_->ensureCaches(i); return *doc_->part(i)->report; };
+    auto key = [&](int k, const QString& t = {}, Qt::KeyboardModifiers m = Qt::NoModifier) {
+      QKeyEvent pe(QEvent::KeyPress, k, m, t);
+      QApplication::sendEvent(vp_, &pe);
+      QKeyEvent re(QEvent::KeyRelease, k, m, t);
+      QApplication::sendEvent(vp_, &re);
+      QApplication::processEvents();
+    };
+    // --- formas
+    setTool("select");
+    doc_->clear();
+    idle();
+    setTool("add");
+    pump(100);
+    int solids = 0, solidsOk = 0, opens = 0, opensOk = 0;
+    QStringList bad;
+    for (int k = 0; k < int(shapes::Kind::Count); ++k) {
+      auto kind = shapes::Kind(k);
+      int i = at->addShape(kind);
+      if (i < 0) { bad << QString("%1: não criou").arg(k); continue; }
+      Report r = rep(i);
+      bool solid = shapes::producesSolid(shapes::defaults(kind));
+      if (solid) { solids++; if (r.watertight && r.volume > 0 && r.components == 1) solidsOk++; else bad << QString::fromStdString(shapes::kindName(kind)); }
+      else { opens++; if (!r.watertight) opensOk++; }
+    }
+    L.check(solids >= 10 && solids == solidsOk && opensOk == opens && doc_->count() == int(shapes::Kind::Count),
+            QString("formas: %1 camadas novas · %2/%3 sólidas fechadas · %4 abertas avisadas %5").arg(doc_->count()).arg(solidsOk).arg(solids).arg(opensOk).arg(bad.join(", ")));
+    // ajustar a última operação: cilindro com 8 lados, depois volta com um único desfazer
+    int ci = at->addShape(shapes::Kind::Cylinder);
+    size_t t0 = doc_->part(ci)->mesh->triCount();
+    auto pc = at->lastParams();
+    pc.vertices = 8;
+    at->adjust(pc);
+    pc.vertices = 12;
+    at->adjust(pc);
+    pc.radius = 15;
+    at->adjust(pc);
+    size_t t1 = doc_->part(ci)->mesh->triCount();
+    Report rc = rep(ci);
+    AABB bc = doc_->part(ci)->mesh->bbox();
+    bool sized = std::abs(bc.size().x - 30) < 0.01f;
+    QString lbl = doc_->undoLabel();
+    doc_->undo();
+    size_t t2 = doc_->part(ci) ? doc_->part(ci)->mesh->triCount() : 0;
+    L.check(rc.watertight && t1 == 12 * 4 - 4 && sized && t2 == t0 && lbl.startsWith("Ajustar"),
+            QString("ajustar última operação: %1 → %2 tri (12 lados), Ø %3 mm, um desfazer “%4” volta para %5").arg(t0).arg(t1).arg(bc.size().x, 0, 'f', 1).arg(lbl).arg(t2));
+    // Shift+A abre a ferramenta
+    setTool("select");
+    // usa um booleano com uma forma nova (base para mesclagem)
+    {
+      doc_->clear();
+      setTool("add");
+      int a = at->addShape(shapes::Kind::Cube);
+      int b = at->addShape(shapes::Kind::UVSphere);
+      Mesh sph = doc_->part(b)->mesh->transformed(glm::translate(mat4(1), doc_->part(a)->mesh->bbox().center() - doc_->part(b)->mesh->bbox().center() + vec3(0, 0, 10)));
+      auto res = boolean::run(*doc_->part(a)->mesh, sph, boolean::Op::Subtract);
+      L.check(res.ok && check(res.mesh).watertight, "formas servem de base para booleanas (cubo − esfera fechado)");
+    }
+    doc_->clear();
+    for (auto kind : {shapes::Kind::Cube, shapes::Kind::Cylinder, shapes::Kind::IcoSphere, shapes::Kind::Torus, shapes::Kind::Capsule, shapes::Kind::Pyramid})
+      at->addShape(kind);
+    auto pt = at->lastParams();
+    at->adjust(pt);
+    vp_->frame(false, false);
+    idle();
+    vp_->clearToasts();
+    shot("adicionar_forma");
+
+    // --- modo de edição
+    doc_->clear();
+    setTool("add");
+    int cube = at->addShape(shapes::Kind::Cube);
+    AABB b0 = doc_->part(cube)->mesh->bbox();
+    doc_->select(cube);
+    vp_->frame(false, false);
+    idle();
+    setTool("edit");
+    pump(60);
+    bool entered = et->editing() && et->faceCount() == 6 && et->edgeCount() == 12;
+    L.check(entered, QString("Tab/editar: cubo com %1 faces, %2 arestas, %3 vértices").arg(et->faceCount()).arg(et->edgeCount()).arg(doc_->part(cube)->mesh->V.size()));
+    et->setMode(EditTool::Mode::Face);
+    et->selectFaceByNormal(vec3(0, 0, 1));
+    bool oneFace = et->selectedCount() == 1 && et->selectedVerts().size() == 4;
+    bool ex = et->extrude(10);
+    Report r1 = rep(cube);
+    AABB b1 = doc_->part(cube)->mesh->bbox();
+    L.check(oneFace && ex && r1.watertight && et->faceCount() == 10 && std::abs(b1.hi.z - b0.hi.z - 10) < 1e-3f,
+            QString("extrudar face de cima 10 mm: %1 faces, fechada %2, altura %3 → %4").arg(et->faceCount()).arg(r1.watertight).arg(b0.size().z).arg(b1.size().z));
+    // G Z 5 Enter (teclado, como no Blender)
+    vp_->setFocus();
+    key(Qt::Key_G, "g");
+    key(Qt::Key_Z, "z");
+    key(Qt::Key_5, "5");
+    key(Qt::Key_Return);
+    AABB b2 = doc_->part(cube)->mesh->bbox();
+    L.check(std::abs(b2.hi.z - b1.hi.z - 5) < 1e-3f && rep(cube).watertight, QString("G Z 5 Enter move a face 5 mm (topo %1 → %2)").arg(b1.hi.z).arg(b2.hi.z));
+    // E 3 Enter: extruda pela normal; E Esc cancela sem deixar faces duplicadas
+    key(Qt::Key_E, "e");
+    key(Qt::Key_3, "3");
+    key(Qt::Key_Return);
+    AABB b3 = doc_->part(cube)->mesh->bbox();
+    int f3 = et->faceCount();
+    key(Qt::Key_E, "e");
+    key(Qt::Key_Escape);
+    L.check(std::abs(b3.hi.z - b2.hi.z - 3) < 1e-3f && f3 == 14 && et->faceCount() == 14 && rep(cube).watertight && et->editing(),
+            QString("E 3 Enter extruda 3 mm (%1 faces) · E Esc cancela (%2 faces)").arg(f3).arg(et->faceCount()));
+    // subdividir a face de cima
+    bool sd = et->subdivide();
+    L.check(sd && et->faceCount() == 17 && rep(cube).watertight, QString("subdividir: %1 faces, fechada %2").arg(et->faceCount()).arg(rep(cube).watertight));
+    // faca: corte horizontal na face +X
+    AABB bk = doc_->part(cube)->mesh->bbox();
+    float mz = b0.lo.z + b0.size().z * 0.5f;
+    int fk = et->faceCount();
+    et->setMode(EditTool::Mode::Vert);
+    et->selectAll(false);
+    bool kn = et->knifeLine(vec3(bk.hi.x, bk.lo.y, mz), vec3(bk.hi.x, bk.hi.y, mz), vec3(-1, 0, 0));
+    L.check(kn && et->faceCount() == fk + 1 && rep(cube).watertight, QString("faca divide a face lateral (%1 → %2 faces), fechada %3").arg(fk).arg(et->faceCount()).arg(rep(cube).watertight));
+    {  // captura: vista em ângulo, faces de cima (subdivididas) selecionadas
+      AABB bb = doc_->part(cube)->mesh->bbox();
+      vp_->cam.lookAt(bb.center(), bb.center() + vec3(1.1f, -1.6f, 1.0f) * bb.diag() * 1.6f);
+      vp_->frame(false, false);
+      std::vector<int> top;
+      const Mesh& m = *doc_->part(cube)->mesh;
+      for (size_t t = 0; t < m.triCount(); ++t)
+        if (m.faceNormal(t).z > 0.9f && m.faceCenter(t).z > bb.hi.z - 1e-3f) top.push_back(et->groups()[t]);
+      et->setMode(EditTool::Mode::Face);
+      et->selectFaces(top);
+      vp_->clearToasts();
+      idle();
+      shot("modo_edicao");
+      et->selectAll(false);
+      et->setMode(EditTool::Mode::Vert);
+    }
+    // ligar 2 vértices da face de baixo (diagonal)
+    {
+      const Mesh& m = *doc_->part(cube)->mesh;
+      std::vector<uint32_t> corners;
+      for (vec3 c : {vec3(b0.lo.x, b0.lo.y, b0.lo.z), vec3(b0.hi.x, b0.hi.y, b0.lo.z), vec3(b0.hi.x, b0.lo.y, b0.lo.z), vec3(b0.lo.x, b0.hi.y, b0.lo.z)})
+        for (size_t v = 0; v < m.V.size(); ++v)
+          if (glm::length(m.V[v] - c) < 1e-4f) { corners.push_back(uint32_t(v)); break; }
+      int fj = et->faceCount();
+      bool ok = false;
+      if (corners.size() == 4) {
+        et->selectVerts({corners[0], corners[1]});
+        ok = et->connectVerts();
+        if (!ok) { et->selectVerts({corners[2], corners[3]}); ok = et->connectVerts(); }
+      }
+      L.check(ok && et->faceCount() == fj + 1 && rep(cube).watertight, QString("ligar vértices (J) divide a face de baixo (%1 → %2 faces)").arg(fj).arg(et->faceCount()));
+      // fundir no centro: os 2 vértices de uma aresta
+      size_t nv = doc_->part(cube)->mesh->V.size();
+      et->selectVerts({corners[0], corners[2]});
+      bool mc = et->mergeCenter();
+      L.check(mc && doc_->part(cube)->mesh->V.size() == nv - 1 && rep(cube).watertight, QString("fundir no centro: %1 → %2 vértices, fechada %3").arg(nv).arg(doc_->part(cube)->mesh->V.size()).arg(rep(cube).watertight));
+    }
+    // seleção em caixa: sem raio-X só pega o que se vê
+    et->setMode(EditTool::Mode::Vert);
+    QRectF full(0, 0, vp_->width(), vp_->height());
+    et->boxSelect(full, false);
+    int vis = et->selectedCount();
+    et->setXray(true);
+    et->boxSelect(full, false);
+    int all = et->selectedCount();
+    et->setXray(false);
+    L.check(vis > 0 && vis < all, QString("seleção em caixa: %1 visíveis · %2 com raio-X").arg(vis).arg(all));
+    // dissolver um vértice continua fechado
+    {
+      et->selectAll(false);
+      std::vector<uint32_t> one;
+      const Mesh& m = *doc_->part(cube)->mesh;
+      for (size_t v = 0; v < m.V.size(); ++v)
+        if (std::abs(m.V[v].x - bk.hi.x) < 1e-4f && std::abs(m.V[v].z - mz) < 1e-4f) { one.push_back(uint32_t(v)); break; }
+      size_t nv = m.V.size();
+      et->selectVerts(one);
+      bool dv = !one.empty() && et->dissolve();
+      L.check(dv && doc_->part(cube)->mesh->V.size() == nv - 1 && rep(cube).watertight, QString("dissolver vértice: %1 → %2 vértices, fechada %3").arg(nv).arg(doc_->part(cube)->mesh->V.size()).arg(rep(cube).watertight));
+    }
+    // excluir uma face abre a malha → faixa de aviso → Fechar malha automaticamente
+    et->setMode(EditTool::Mode::Face);
+    et->selectFaceByNormal(vec3(0, -1, 0));
+    bool del = et->deleteSel(2);
+    idle();
+    updateHealth();
+    bool opened = !rep(cube).watertight;
+    bool banner = healthBannerVisible();
+    auto* fixBtn = vp_->findChild<QPushButton*>("healthAutoClose");
+    if (fixBtn) fixBtn->click();
+    idle();
+    L.check(del && opened && banner && fixBtn && rep(cube).watertight && !healthBannerVisible(),
+            QString("excluir face abre a malha (%1) · aviso na vista %2 · “Fechar malha automaticamente” fecha %3").arg(opened).arg(banner).arg(rep(cube).watertight));
+    // mesclar por distância: vértices duplicados viram um só
+    {
+      setTool("select");
+      doc_->clear();
+      Mesh soup = prims::box(vec3(10));
+      Mesh split;  // cada triângulo com vértices próprios (malha "solta")
+      for (size_t t = 0; t < soup.triCount(); ++t)
+        for (int k = 0; k < 3; ++k) { split.V.push_back(soup.v(t, k)); split.F.push_back(uint32_t(split.F.size())); }
+      int si = doc_->addPart(split, "Solta");
+      doc_->select(si);
+      setTool("edit");
+      bool wasOpen = !rep(si).watertight;
+      et->selectAll(false);
+      bool md = et->mergeDistance(0.01f);
+      L.check(wasOpen && md && doc_->part(si)->mesh->V.size() == 8 && rep(si).watertight, QString("fundir por distância: 36 → %1 vértices, fechada %2").arg(doc_->part(si)->mesh->V.size()).arg(rep(si).watertight));
+    }
+    // desfazer tudo volta ao cubo original
+    {
+      setTool("select");
+      doc_->clear();
+      setTool("add");
+      int c = at->addShape(shapes::Kind::Cube);
+      doc_->select(c);
+      setTool("edit");
+      et->setMode(EditTool::Mode::Face);
+      et->selectFaceByNormal(vec3(0, 0, 1));
+      et->extrude(5);
+      et->subdivide();
+      et->deleteSel(2);
+      idle();
+      {  // captura: cubo com a face de cima excluída, aviso de malha aberta na vista
+        AABB bb = doc_->part(c)->mesh->bbox();
+        vp_->cam.lookAt(bb.center(), bb.center() + vec3(1.1f, -1.6f, 1.4f) * bb.diag() * 1.6f);
+        vp_->frame(false, false);
+        vp_->clearToasts();
+        idle();
+        L.check(healthBannerVisible(), "aviso de malha aberta aparece ao excluir a face de cima");
+        shot("saude_malha");
+        panelScroll()->verticalScrollBar()->setValue(panelScroll()->verticalScrollBar()->maximum());
+        shot("saude_painel");
+        panelScroll()->verticalScrollBar()->setValue(0);
+      }
+      int n = 0;
+      while (doc_->canUndo() && doc_->undoLabel() != "Adicionar Cubo" && n < 10) { doc_->undo(); ++n; }
+      pump(50);
+      L.check(n == 3 && doc_->part(c)->mesh->triCount() == 12 && et->faceCount() == 6, QString("desfazer no modo de edição: %1 passos de volta ao cubo (%2 faces)").arg(n).arg(et->faceCount()));
+      key(Qt::Key_Tab);
+      setTool("select");
+    }
+
+    // --- limpeza interna
+    {
+      doc_->clear();
+      Mesh outer = prims::box(vec3(40));
+      Mesh inner = prims::box(vec3(10), glm::translate(mat4(1), vec3(5, 0, 0)));
+      Mesh wall;  // parede solta dentro
+      wall.V = {{-15, -15, -10}, {15, -15, -10}, {15, 15, -10}, {-15, 15, -10}};
+      wall.F = {0, 1, 2, 0, 2, 3};
+      Mesh m = cat({outer, inner, wall});
+      int ci2 = doc_->addPart(m, "Com restos");
+      doc_->select(ci2);
+      vp_->frame(false, false);
+      setTool("check");
+      ct->analyzeCleanup();
+      idle();
+      auto* an = ct->cleanupAnalysis();
+      bool found = an && an->st.innerShells == 1 && an->st.removedTris == 14;
+      cleanup::Stats st0 = an ? an->st : cleanup::Stats{};
+      vp_->cam.lookAt(vec3(0), vec3(1.1f, -1.6f, 1.0f) * 110.0f);
+      vp_->frame(false, false);
+      if (auto* card = panelScroll()->widget()->findChild<QWidget*>("cleanupCard")) panelScroll()->ensureWidgetVisible(card, 0, 0);
+      vp_->clearToasts();
+      idle();
+      shot("limpeza_interna");
+      bool ap = ct->applyCleanup();
+      Report r = rep(ci2);
+      L.check(found && ap && r.watertight && doc_->part(ci2)->mesh->triCount() == 12 && r.components == 1,
+              QString("limpeza interna: %1 casca(s) interna(s), %2 tri removidos → %3 tri, fechada %4")
+                  .arg(st0.innerShells).arg(st0.removedTris).arg(doc_->part(ci2)->mesh->triCount()).arg(r.watertight));
+      doc_->undo();
+      L.check(doc_->part(ci2)->mesh->triCount() == 14 + 12 && doc_->undoLabel() != "Limpeza interna", "limpeza interna se desfaz com Ctrl+Z");
+      // oco intencional (normais para dentro) é mantido
+      Mesh cav = prims::box(vec3(10));
+      for (size_t t = 0; t < cav.triCount(); ++t) std::swap(cav.F[3 * t + 1], cav.F[3 * t + 2]);
+      doc_->begin("teste");
+      doc_->setMesh(ci2, cat({outer, cav}));
+      ct->analyzeCleanup();
+      idle();
+      an = ct->cleanupAnalysis();
+      L.check(an && an->nothing() && an->st.cavities == 1, QString("oco intencional é mantido (%1 cavidade)").arg(an ? an->st.cavities : 0));
+      // autointerseções + unir partes sobrepostas
+      doc_->begin("teste");
+      doc_->setMesh(ci2, cat({prims::box(vec3(20)), prims::box(vec3(20), glm::translate(mat4(1), vec3(10, 5, 3)))}));
+      ct->findSelfIntersections();
+      idle();
+      long long n1 = ct->selfIntersections();
+      ct->mergeOverlaps();
+      idle();
+      ct->findSelfIntersections();
+      idle();
+      long long n2 = ct->selfIntersections();
+      Report ru = rep(ci2);
+      L.check(n1 > 0 && n2 == 0 && ru.watertight && ru.components == 1,
+              QString("autointerseções: %1 pares → unir partes sobrepostas → %2, fechada %3").arg(n1).arg(n2).arg(ru.watertight));
+    }
+
+    // --- exportação: aviso de malha aberta + fechar automaticamente (arquivo único e lote)
+    {
+      setTool("select");
+      doc_->clear();
+      Mesh open = prims::box(vec3(10));
+      open.F.resize(open.F.size() - 3);
+      int oi = doc_->addPart(open, "Aberta");
+      doc_->addPart(prims::box(vec3(8), glm::translate(mat4(1), vec3(20, 0, 0))), "Fechada");
+      doc_->select(oi);
+      idle();
+      bool g1 = false, g2 = false;
+      onModal([&](QWidget* w) {
+        auto* hb = w->findChild<QWidget*>("exportHealth");
+        auto* ac = w->findChild<Toggle*>("exportAutoClose");
+        auto* msg = w->findChild<QLabel*>("exportHealthMsg");
+        g1 = hb && hb->isVisible() && ac && ac->isChecked() && msg && msg->text().contains("Aberta");
+        grabWin(w, "exportar_saude");
+      });
+      exportDialog(false);
+      onModal([&](QWidget* w) {
+        auto* hb = w->findChild<QWidget*>("exportHealth");
+        g2 = hb && hb->isVisible();
+      });
+      exportDialog(true);
+      int still = autoCloseParts(partsInScope(Scope::All));
+      QString bd = dir + "/lote_saude";
+      QDir(bd).removeRecursively();
+      auto rb = exportBatch(bd, io::Format::StlBinary, Scope::All, false, false, 0, 0, true);
+      bool closedFiles = rb.written == 2;
+      for (auto& f : rb.files) {
+        QFile q(bd + "/" + f);
+        q.open(QIODevice::ReadOnly);
+        QByteArray by = q.readAll();
+        auto imp = io::importBytes(std::string(by.constData(), size_t(by.size())), "stl", "x");
+        closedFiles &= imp.ok && check(weld(imp.parts[0].mesh.V, imp.parts[0].mesh.F)).watertight;
+      }
+      L.check(g1 && g2 && still == 0 && closedFiles,
+              QString("exportação avisa malha aberta (único %1 · lote %2) e fecha automaticamente → arquivos fechados %3").arg(g1).arg(g2).arg(closedFiles));
     }
   }
 

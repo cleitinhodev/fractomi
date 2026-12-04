@@ -53,8 +53,32 @@ para booleanas robustas e garante que **toda peça cortada sai estanque** (fecha
 
 Todas as versões: **[Releases](https://github.com/cleitinhodev/fractomi/releases)**.
 
+> 🧪 **Versão de teste 1.2.0** (pré-lançamento): [`Fractomi-1.2.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v1.2.0/Fractomi-1.2.0-Windows-x64.zip)
+> — formas prontas (Shift+A), modo de edição (Tab), limpeza interna e saúde da malha. Veja [Novidades da 1.2.0](#-novidades-da-120).
+>
 > 🧪 **Versão de teste 1.1.0** (pré-lançamento): [`Fractomi-1.1.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v1.1.0/Fractomi-1.1.0-Windows-x64.zip)
 > — projetos `.fractomi`, camadas com pastas e bloqueio, exportação em lote. Veja [Novidades da 1.1.0](#-novidades-da-110).
+
+## 🆕 Novidades da 1.2.0
+
+- **Adicionar forma (Shift+A)**: cubo, cilindro, cone, esfera UV, icosfera, toro, plano/grade, círculo/disco, tubo, cápsula, cunha e
+  pirâmide/prisma — cada uma numa **camada nova**, já **fechada (estanque)** para servir de base ou entrar em **Booleanas**.
+  O cartão **Ajustar última operação** (como no Blender) muda tamanho, raio, altura, vértices, anéis, subdivisões e tampa na hora,
+  num único passo de desfazer. Formas abertas (plano sem espessura, cilindro sem tampa) vêm com aviso.
+- **Modo de edição (Tab)**: seleção de **vértices / arestas / faces** (1 / 2 / 3), clique, Shift+clique, **caixa** (com ou sem
+  raio-X) e **conectados** (L); **G / R / S** e gizmo com trava de eixo, normal (N) e valores digitados; **extrudar** (E),
+  **subdividir**, **faca** (K), **ligar vértices** (J), **excluir** e **dissolver**, **fundir** no centro ou por distância (M).
+  Tudo com desfazer.
+- **Limpeza interna** (em Verificar e reparar): remove peças escondidas dentro, paredes internas, faces duplicadas, triângulos
+  degenerados e vértices soltos, com **prévia em vermelho** e resumo; mantém ocos intencionais. Também **procura
+  autointerseções** e **une partes sobrepostas** numa casca só.
+- **Saúde da malha**: quando uma edição abre uma peça que estava fechada, aparece um aviso na vista com **Fechar malha
+  automaticamente**; a janela **Exportar** (arquivo único e lote) avisa sobre peças abertas e fecha antes de gravar.
+
+| | |
+|---|---|
+| ![Adicionar forma](docs/images/adicionar-forma.png) <br> **Adicionar forma + Ajustar última operação** | ![Modo de edição](docs/images/modo-edicao.png) <br> **Modo de edição (faces)** |
+| ![Limpeza interna](docs/images/limpeza-interna.png) <br> **Limpeza interna com prévia** | ![Saúde da malha](docs/images/saude-malha.png) <br> **Aviso de malha aberta + fechar automaticamente** |
 
 ## 🆕 Novidades da 1.1.0
 
@@ -84,8 +108,12 @@ Todas as versões: **[Releases](https://github.com/cleitinhodev/fractomi/release
   **Livre** (unir / furar / peça separada) e **pino solto** (furos nas duas peças + pino avulso).
 - **Booleanas**: união, diferença e interseção entre peças.
 - **Esculpir**: 6 pincéis (desenhar, puxar, inflar, achatar, suavizar, beliscar), simetria em X e subdivisão para mais detalhe.
+- **Adicionar forma (Shift+A)**: 12 formas paramétricas em camadas novas, com **Ajustar última operação**.
+- **Modo de edição (Tab)**: vértices, arestas e faces — mover/girar/escalar, extrudar, subdividir, faca, ligar, excluir, dissolver e fundir.
 - **Malha**: subdividir (plano ou suave) e suavizar a malha inteira.
-- **Verificar e reparar**: buracos, normais invertidas, arestas não-manifold, triângulos degenerados, partes soltas — reparo automático e soldar vértices.
+- **Verificar e reparar**: buracos, normais invertidas, arestas não-manifold, triângulos degenerados, partes soltas — reparo automático e soldar vértices;
+  **limpeza interna** (restos escondidos dentro), autointerseções e união de partes sobrepostas.
+- **Saúde da malha**: aviso quando uma edição abre a peça e **Fechar malha automaticamente**, também na exportação.
 - **Medir**: distância entre dois pontos e dimensões da peça.
 - **Transformar**: gizmo mover/girar/escalar + atalhos estilo Blender **G / R / S** com trava de eixo **X / Y / Z** e valores digitados.
 - **Camadas e pastas**: arrastar e soltar, pastas e subpastas, bloqueio, visibilidade, cores, duplicar, renomear, isolar; modos de vista Sólido, Arestas e Raio-X.
@@ -94,7 +122,7 @@ Todas as versões: **[Releases](https://github.com/cleitinhodev/fractomi/release
 - **Navegação** com presets (Fractomi, Blender, Maya, ZBrush), inércia e órbita em torno do cursor.
 - **Desfazer/refazer** completo.
 - **Visual neon** em gradiente azul → violeta com animações — que podem ser **desligadas** ou **reduzidas** em Preferências (sem nenhum custo de CPU quando desligadas).
-- **Tutorial completo embutido** (F1), com 23 seções, imagens e **busca**.
+- **Tutorial completo embutido** (F1), com 27 seções, imagens e **busca**.
 
 ## 🖼️ Capturas de tela
 
@@ -284,10 +312,13 @@ Dentro do programa, clique no **♥** no canto superior direito.
 **Fractomi** is a free, offline desktop app for 3D printing: split large models into parts (straight or
 **curved plane cuts**, circular cuts, **surface contour** and **brush** cuts), add **editable connectors**
 (pins and holes with proper clearance, paired, free or loose-pin), run **boolean** operations, **sculpt**,
-**check & repair** meshes, measure and **export** (STL/OBJ/PLY/3MF/GLB). Version 1.1.0 (pre-release) adds `.fractomi`
-project files, a layer tree with folders, drag & drop and locking, and batch export (one file per layer, with subfolders). Every cut part comes out watertight.
+**check & repair** meshes, measure and **export** (STL/OBJ/PLY/3MF/GLB). Version 1.1.0 (pre-release) added `.fractomi`
+project files, a layer tree with folders, drag & drop and locking, and batch export (one file per layer, with subfolders).
+Version 1.2.0 (pre-release) adds Blender-like primitives (Shift+A, with an "adjust last operation" panel), an edit mode (Tab) for
+vertices/edges/faces with extrude, subdivide, knife, dissolve and merge, an interior cleanup that removes hidden leftovers inside
+models, and mesh-health warnings with one-click "close mesh automatically", also offered when exporting. Every cut part comes out watertight.
 It is written in C++20 with Qt 6/OpenGL and the Manifold geometry kernel. The UI and the built-in
-tutorial (F1, searchable, 23 sections) are in Portuguese; the neon animated look can be turned off in Preferences.
+tutorial (F1, searchable, 27 sections) are in Portuguese; the neon animated look can be turned off in Preferences.
 
 - **Download:** see [Releases](https://github.com/cleitinhodev/fractomi/releases) — Windows x64 zip (portable) and Linux x64 tar.gz.
 - **Build:** `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && ninja -C build` (Qt 6.5+, C++20). See [Compilar](#-compilar).

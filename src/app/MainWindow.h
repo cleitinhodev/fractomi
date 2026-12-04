@@ -4,6 +4,7 @@
 #include <QMainWindow>
 #include <QtConcurrent>
 #include <functional>
+#include <map>
 #include <set>
 #include "Document.h"
 #include "Tool.h"
@@ -53,6 +54,13 @@ class MainWindow : public QMainWindow {
   bool exportTo(const QString& path, r3d::io::Format f, bool selectedOnly, bool separate, int resMode, double resValue, bool sync);
   // ---- exportação em lote: um arquivo por camada, pastas → subpastas
   enum class Scope { Visible = 0, Selected = 1, All = 2 };
+  // ---- saúde da malha
+  std::vector<int> openParts(const std::vector<int>& indices);  // as que não estão fechadas (estanques)
+  int autoCloseParts(const std::vector<int>& indices);          // "Fechar malha automaticamente"; devolve quantas seguem abertas
+  std::vector<int> partsInScope(Scope s) const;
+  void updateHealth();
+  bool healthBannerVisible() const;
+  std::set<int> healthOpenIds() const { return openWarn_; }
   struct BatchFile {
     r3d::MeshPtr mesh;
     QString layer;     // nome da camada
@@ -115,6 +123,13 @@ class MainWindow : public QMainWindow {
   void keyPressEvent(QKeyEvent*) override;
 
  private:
+  std::map<int, bool> healthState_;
+  std::map<int, uint64_t> healthVer_;
+  std::set<int> openWarn_;
+  std::set<std::pair<int, uint64_t>> healthDismissed_;
+  class QFrame* healthBanner_ = nullptr;
+  QLabel* healthText_ = nullptr;
+  void buildHealthBanner();
   Document* doc_;
   Viewport* vp_;
   std::vector<Tool*> tools_;
