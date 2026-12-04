@@ -3,6 +3,9 @@
 #include <cmath>
 #include <cstdio>
 #include "core/Bool.h"
+#include "core/Cleanup.h"
+#include "core/EditMesh.h"
+#include "core/Shapes.h"
 #include "core/Bvh.h"
 #include "core/Connectors.h"
 #include "core/Cuts.h"
@@ -366,6 +369,213 @@ int main() {
     int roots = 0;
     for (auto& f : x.folders) roots += f.parent == 0;
     CHECK(rootOk && roots >= 2, "referências inválidas vão para a raiz (%d)", roots);
+  }
+
+  std::printf("== formas (Adicionar)\n");
+  {
+    using namespace shapes;
+    for (int k = 0; k < int(Kind::Count); ++k) {
+      Params p = defaults(Kind(k));
+      std::string w;
+      Mesh m = make(p, &w);
+      bool sol = producesSolid(p);
+      if (sol) {
+        CHECK(solid(m, kindName(Kind(k))), "%s fechado", kindName(Kind(k)));
+        CHECK(w.empty(), "%s sem aviso (%s)", kindName(Kind(k)), w.c_str());
+        auto b = m.bbox();
+        CHECK(std::abs(b.lo.z) < 1e-4f, "%s apoiado em z=0 (%.4f)", kindName(Kind(k)), b.lo.z);
+      } else {
+        auto r = check(m);
+        CHECK(!r.watertight && !w.empty(), "%s aberto avisa", kindName(Kind(k)));
+      }
+    }
+    Params c = defaults(Kind::Cube);
+    c.size = vec3(10, 20, 30);
+    c.segX = 3; c.segY = 2; c.segZ = 4;
+    Mesh cube = make(c);
+    CHECK(solid(cube, "cubo subdividido") && std::abs(cube.volume() - 6000) < 0.05, "cubo subdividido vol %.3f", cube.volume());
+    CHECK(cube.triCount() == size_t(2 * 2 * (3 * 2 + 2 * 4 + 3 * 4)), "tris do cubo subdividido %zu", cube.triCount());
+    Params cy = defaults(Kind::Cylinder);
+    cy.radius = 5; cy.depth = 10; cy.vertices = 64;
+    for (int cap = 0; cap < 2; ++cap) {
+      cy.cap = Cap(cap);
+      Mesh m = make(cy);
+      double exact = 3.14159265 * 25 * 10, poly = 0.5 * 64 * 25 * std::sin(2 * 3.14159265 / 64) * 10;
+      CHECK(solid(m, "cilindro") && std::abs(m.volume() - poly) < 0.01 && m.volume() < exact, "cilindro tampa %d vol %.3f", cap, m.volume());
+    }
+    cy.cap = Cap::None;
+    CHECK(!producesSolid(cy) && !check(make(cy)).watertight, "cilindro sem tampa é aberto");
+    Params sp = defaults(Kind::UVSphere);
+    sp.radius = 10; sp.vertices = 96; sp.rings = 48;
+    Mesh sm = make(sp);
+    CHECK(solid(sm, "esfera") && std::abs(sm.volume() - 4188.79) / 4188.79 < 0.01, "esfera vol %.1f", sm.volume());
+    Params ic = defaults(Kind::IcoSphere);
+    ic.subdiv = 4; ic.radius = 10;
+    Mesh im = make(ic);
+    CHECK(solid(im, "icosfera") && im.triCount() == 20u * 256u && std::abs(im.volume() - 4188.79) / 4188.79 < 0.01, "icosfera %zu tri vol %.1f", im.triCount(), im.volume());
+    Params to = defaults(Kind::Torus);
+    to.major = 20; to.minor = 5; to.vertices = 128; to.rings = 64;
+    Mesh tm = make(to);
+    double tv = 2 * 3.14159265 * 3.14159265 * 20 * 25;
+    CHECK(solid(tm, "toro") && std::abs(tm.volume() - tv) / tv < 0.01, "toro vol %.1f/%.1f", tm.volume(), tv);
+    to.minor = 30;
+    std::string w;
+    CHECK(solid(make(to, &w), "toro ajustado") && !w.empty(), "toro com raio menor grande é ajustado com aviso");
+    Params tu = defaults(Kind::Tube);
+    tu.radius = 10; tu.inner = 8; tu.depth = 5; tu.vertices = 128;
+    Mesh tb = make(tu);
+    CHECK(solid(tb, "tubo") && std::abs(tb.volume() - 3.14159265 * 36 * 5) / (3.14159265 * 36 * 5) < 0.01, "tubo vol %.1f", tb.volume());
+    Params ci = defaults(Kind::Circle);
+    ci.ring = true; ci.thickness = 2;
+    CHECK(solid(make(ci), "arruela"), "arruela (anel com espessura)");
+    ci.thickness = 0;
+    CHECK(!check(make(ci)).watertight, "anel sem espessura é superfície");
+    Params pl = defaults(Kind::Plane);
+    pl.thickness = 3; pl.segX = 4; pl.segY = 5;
+    CHECK(solid(make(pl), "placa"), "plano com espessura vira placa");
+    Params py = defaults(Kind::Pyramid);
+    py.size = vec3(10, 20, 9);
+    Mesh pm = make(py);
+    CHECK(solid(pm, "pirâmide") && std::abs(pm.volume() - 600) < 0.01 && std::abs(pm.bbox().size().x - 10) < 1e-4f, "pirâmide retangular vol %.3f", pm.volume());
+    Params ca = defaults(Kind::Capsule);
+    Mesh cm = make(ca);
+    CHECK(std::abs(cm.bbox().size().z - ca.depth) < 1e-3f, "cápsula com comprimento total");
+    auto u = boolean::run(make(defaults(Kind::Cube)), make(defaults(Kind::Cylinder)).transformed(glm::translate(mat4(1), vec3(8, 0, 5))), boolean::Op::Union);
+    CHECK(u.ok && solid(u.mesh, "cubo ∪ cilindro"), "formas funcionam nas booleanas");
+  }
+
+  std::printf("== modo de edição\n");
+  {
+    using namespace edit;
+    Mesh box = prims::box(vec3(10));
+    auto g = planarGroups(box);
+    int ng = *std::max_element(g.begin(), g.end()) + 1;
+    CHECK(ng == 6, "cubo tem 6 faces (%d)", ng);
+    CHECK(polyEdges(box, g).size() == 12, "cubo tem 12 arestas visíveis (%zu)", polyEdges(box, g).size());
+    // face de cima
+    int top = -1;
+    for (size_t t = 0; t < box.triCount(); ++t) if (box.faceNormal(t).z > 0.9f) top = g[t];
+    auto topTris = trisOfGroups(g, {top});
+    CHECK(topTris.size() == 2, "face de cima = 2 triângulos");
+    auto ex = extrude(box, g, topTris, 5);
+    CHECK(ex.ok && solid(ex.mesh, "extrusão") && std::abs(ex.mesh.volume() - 1500) < 0.01, "extrudar face +5 mm: vol %.2f", ex.mesh.volume());
+    CHECK(ex.selVerts.size() == 4 && std::abs(ex.normal.z - 1) < 1e-5f, "extrusão seleciona os 4 vértices novos");
+    int ng2 = *std::max_element(ex.groups.begin(), ex.groups.end()) + 1;
+    CHECK(ng2 == 10, "extrusão cria 4 paredes (faces: %d)", ng2);
+    auto ex0 = extrude(box, g, topTris, 0);
+    Mesh moved = transformVerts(ex0.mesh, ex0.selVerts, glm::translate(mat4(1), ex0.normal * 3.0f));
+    CHECK(solid(moved, "extrusão + mover") && std::abs(moved.volume() - 1300) < 0.01, "extrusão 0 + mover pela normal (vol %.2f)", moved.volume());
+    auto sd = subdivide(box, g, topTris);
+    int ng3 = *std::max_element(sd.groups.begin(), sd.groups.end()) + 1;
+    CHECK(sd.ok && solid(sd.mesh, "subdividir") && std::abs(sd.mesh.volume() - 1000) < 0.01 && ng3 == 9, "subdividir face: 4 quadriláteros, sem fendas (faces %d)", ng3);
+    std::vector<uint32_t> all(box.triCount());
+    for (size_t i = 0; i < all.size(); ++i) all[i] = uint32_t(i);
+    auto sd2 = subdivide(box, g, all);
+    int ng4 = *std::max_element(sd2.groups.begin(), sd2.groups.end()) + 1;
+    CHECK(sd2.ok && solid(sd2.mesh, "subdividir tudo") && ng4 == 24 && sd2.mesh.triCount() == 48, "subdividir o cubo inteiro: 24 faces, 48 tri");
+    // faca atravessando a face de cima em x = 1
+    KnifePlane kp{vec3(1, 0, 0), 1.0f, vec3(1, -6, 10), vec3(1, 6, 10)};
+    std::vector<uint8_t> allow(box.triCount(), 0);
+    for (uint32_t t : topTris) allow[t] = 1;
+    auto kn = knife(box, g, kp, &allow, -1);
+    int ng5 = kn.ok ? *std::max_element(kn.groups.begin(), kn.groups.end()) + 1 : 0;
+    CHECK(kn.ok && solid(kn.mesh, "faca") && ng5 == 7 && kn.selVerts.size() >= 2, "faca divide a face de cima em 2 (faces %d, novos %zu)", ng5, kn.selVerts.size());
+    auto knAll = knife(box, g, KnifePlane{vec3(0, 0, 1), 4.0f, vec3(0), vec3(0)}, nullptr, -1);
+    int ng6 = knAll.ok ? *std::max_element(knAll.groups.begin(), knAll.groups.end()) + 1 : 0;
+    CHECK(knAll.ok && solid(knAll.mesh, "faca em volta") && ng6 == 10, "faca em volta do cubo: 4 laterais divididas (faces %d)", ng6);
+    // ligar vértices opostos da face de cima pela outra diagonal
+    std::vector<uint32_t> tv = vertsOfTris(box, topTris);
+    uint32_t va = tv[0], vb = tv[0];
+    for (uint32_t v : tv) {
+      bool edge = false;
+      for (size_t t = 0; t < box.triCount(); ++t)
+        for (int k = 0; k < 3; ++k)
+          if ((box.F[3 * t + k] == va && box.F[3 * t + (k + 1) % 3] == v) || (box.F[3 * t + k] == v && box.F[3 * t + (k + 1) % 3] == va)) edge = true;
+      if (v != va && !edge) vb = v;
+    }
+    auto cn = connect(box, g, va, vb);
+    CHECK(!cn.ok, "ligar vértices já ligados (diagonal) recusa: %s", cn.error.c_str());
+    auto kd = knife(box, g, kp, &allow, -1);
+    auto cn2 = connect(kd.mesh, kd.groups, kd.selVerts[0], vertsOfTris(kd.mesh, trisOfGroups(kd.groups, {kd.groups[0]}))[0]);
+    (void)cn2;
+    // ligar dois vértices novos de lados opostos de uma face subdividida
+    auto sub = subdivide(box, g, topTris);
+    std::vector<uint32_t> mids;
+    for (uint32_t v = uint32_t(box.V.size()); v < sub.mesh.V.size(); ++v) mids.push_back(v);
+    // excluir face → abre buraco; fechar buracos devolve sólido
+    std::vector<uint8_t> mask(box.triCount(), 0);
+    for (uint32_t t : topTris) mask[t] = 1;
+    auto rm = removeTris(box, g, mask);
+    auto rr = check(rm.mesh);
+    CHECK(rm.ok && !rr.watertight && rr.holes == 1, "excluir face abre 1 buraco");
+    int filled = 0;
+    CHECK(solid(fixOrientation(fillHoles(rm.mesh, &filled)), "fechar") && filled == 1, "fechar malha automaticamente depois de excluir");
+    // dissolver vértice do centro de uma face subdividida (volta a ser plana)
+    uint32_t center = uint32_t(sub.mesh.V.size() - 1);
+    auto dv = dissolveVerts(sub.mesh, sub.groups, {center});
+    CHECK(dv.ok && solid(dv.mesh, "dissolver") && dv.mesh.V.size() == sub.mesh.V.size() - 1 && std::abs(dv.mesh.volume() - 1000) < 0.01, "dissolver vértice mantém fechada");
+    auto dvc = dissolveVerts(box, g, {0});
+    CHECK(dvc.ok ? solid(dvc.mesh, "dissolver canto") : !dvc.error.empty(), "dissolver canto: fechada ou recusa com motivo");
+    // fundir por distância: duas caixas encostadas (vértices duplicados) viram uma
+    Mesh a = prims::box(vec3(10)), b = prims::box(vec3(10)).transformed(glm::translate(mat4(1), vec3(10.0004f, 0, 0)));
+    Mesh two = concat({&a, &b});
+    auto md = mergeByDistance(two, {}, {}, 0.001f);
+    CHECK(md.ok && md.count == 4 && solid(md.mesh, "fundir"), "fundir por distância junta 4 vértices e remove a parede dupla (%d)", md.count);
+    auto mc = mergeAtCenter(box, g, {tv[0], tv[1]});
+    CHECK(mc.ok && mc.mesh.V.size() == box.V.size() - 1, "fundir no centro");
+    auto dfz = dissolveFaces(sd.mesh, sd.groups, trisOfGroups(sd.groups, {sd.groups[sd.selTris[0]], sd.groups[sd.selTris.back()]}));
+    CHECK(dfz.ok && dfz.count == 2, "juntar faces");
+    auto lk = linkedTris(two, {0});
+    CHECK(lk.size() == 12, "selecionar conectados (%zu)", lk.size());
+  }
+
+  std::printf("== limpeza interna e autointerseções\n");
+  {
+    Mesh outer = prims::box(vec3(40));
+    Mesh inner = prims::box(vec3(10)).transformed(glm::translate(mat4(1), vec3(-8, -8, 8)));  // casca escondida dentro
+    Mesh cav = prims::sphere(5, 24, 12, glm::translate(mat4(1), vec3(10, 10, 0)));
+    for (size_t t = 0; t < cav.triCount(); ++t) std::swap(cav.F[3 * t + 1], cav.F[3 * t + 2]);  // oco intencional
+    // parede interna solta (dois triângulos no meio)
+    Mesh wall;
+    wall.V = {{-15, 0, -15}, {15, 0, -15}, {15, 0, 15}, {-15, 0, 15}};  // prims::box é centrada na origem
+    wall.F = {0, 1, 2, 0, 2, 3};
+    Mesh dup = prims::box(vec3(40));  // face duplicada
+    Mesh oneFace;
+    oneFace.V = dup.V;
+    oneFace.F = {dup.F[0], dup.F[1], dup.F[2]};
+    Mesh degen;
+    degen.V = {{-20, -20, 0}, {-20, -20, 0}, {0, 0, 0}};
+    degen.F = {0, 1, 2};
+    Mesh all = concat({&outer, &inner, &cav, &wall, &oneFace, &degen});
+    all.V.push_back(vec3(1, 2, 3));  // vértice solto
+    auto A = cleanup::analyze(all);
+    CHECK(A.st.innerShells == 2 && A.st.innerShellTris == 14, "casca interna e parede solta detectadas (%zu, %zu tri)", A.st.innerShells, A.st.innerShellTris);
+    CHECK(A.st.cavities == 1, "oco intencional (normais para dentro) é mantido");
+    {  // parede diagonal presa nas arestas da caixa (mesmo componente, arestas não-manifold)
+      Mesh bx = prims::box(vec3(40)), dw;
+      dw.V = {{-20, -20, -20}, {20, 20, -20}, {20, 20, 20}, {-20, -20, 20}};
+      dw.F = {0, 1, 2, 0, 2, 3};
+      Mesh both = concat({&bx, &dw});
+      auto W = cleanup::analyze(both);
+      CHECK(W.st.internalFaces == 2 && W.st.innerShells == 0, "parede interna presa na casca detectada (%zu)", W.st.internalFaces);
+      CHECK(check(cleanup::apply(W)).watertight, "sem a parede a caixa volta a ser estanque");
+    }
+    CHECK(A.st.duplicateFaces == 1, "face duplicada (%zu)", A.st.duplicateFaces);
+    CHECK(A.st.degenerate >= 1 && A.st.looseVerts >= 1, "degenerado e vértice solto");
+    Mesh clean = cleanup::apply(A);
+    Mesh expect = concat({&outer, &cav});
+    auto rc = check(clean);
+    CHECK(rc.watertight && clean.triCount() == expect.triCount() && std::abs(clean.volume() - expect.volume()) < 0.01, "depois da limpeza só ficam a superfície externa e o oco (%zu tri)", clean.triCount());
+    CHECK(cleanup::removedPart(A).triCount() == A.st.innerShellTris + A.st.internalFaces + A.st.duplicateFaces, "prévia do que será removido");
+    auto B = cleanup::analyze(prims::box(vec3(10)));
+    CHECK(B.nothing(), "peça limpa: nada a remover");
+    Mesh s1 = prims::sphere(10, 32, 16), s2 = prims::sphere(10, 32, 16, glm::translate(mat4(1), vec3(12, 0, 0)));
+    Mesh cross = concat({&s1, &s2});
+    std::vector<vec3> segs;
+    long long si = cleanup::selfIntersections(cross, &segs);
+    CHECK(si > 0 && !segs.empty(), "autointerseção detectada entre partes sobrepostas (%lld)", si);
+    CHECK(cleanup::selfIntersections(s1) == 0, "esfera simples sem autointerseção");
+    CHECK(cleanup::analyze(cross).st.innerShells == 0, "partes que se cruzam não são removidas como internas");
   }
   std::printf("\n%d ok, %d falhas (%.1f s)\n", passes, fails, now() - t0);
   return fails ? 1 : 0;

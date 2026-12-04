@@ -68,3 +68,14 @@ Regras: trabalhar só neste branch; não mexer em main, tags existentes nem no r
 - [x] Autoteste Linux: 57 verificações, 0 falhas (seção 12 nova); núcleo 147 ok.
 - [x] Windows (MinGW) + wine: núcleo 147 ok, autoteste 57 ok, abertura normal ok; pacote Fractomi-1.1.0-Windows-x64.zip
 - [x] Branch v1.1.0 publicado; pre-release https://github.com/cleitinhodev/fractomi/releases/tag/v1.1.0 (zip + SHA256SUMS.txt); 1.0.0 continua Latest.
+
+## v1.2.0 (branch `v1.2.0`, a partir de `v1.1.0`, dez/2026) — em andamento
+Regras: trabalhar só neste branch; não mexer em main, v1.1.0, tags/releases existentes; sem force-push.
+- [x] Núcleo: `core/Shapes` (12 primitivas paramétricas fechadas), `core/EditMesh` (faces coplanares, extrudar,
+      subdividir, faca, ligar vértices, excluir, dissolver, fundir), `core/Cleanup` (cascas/faces internas,
+      duplicadas, degenerados, vértices soltos; autointerseções) + testes (229 ok).
+- [ ] Ferramenta "Adicionar forma" (Shift+A) com painel "Ajustar última operação"
+- [ ] Modo de edição (Tab): vértice/aresta/face (1/2/3), clique/Shift/caixa, G/R/S, E, K, J, X, M, subdividir
+- [ ] Limpeza interna no Verificar (prévia + relatório), autointerseções
+- [ ] Saúde da malha: aviso quando uma peça fica aberta + "Fechar malha automaticamente"; checagem antes de exportar (inclusive lote)
+- [ ] Ajuda, README, LEIA-ME, versão 1.2.0, autotestes, Linux + wine, pacote, pre-release v1.2.0
