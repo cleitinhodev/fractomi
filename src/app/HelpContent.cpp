@@ -146,19 +146,70 @@ Fora do retângulo o corte continua reto, na direção da borda.</p>
 {"contour", "Contorno na superfície (L)", "contour", R"(
 <h1>Contorno na superfície <span class=key>L</span></h1>
 )" IMG("contorno", "Pontos clicados sobre a malha; o traço segue a superfície entre eles.") R"(
-<h3>Dois modos</h3>
+<h3>Dois modos de desenhar</h3>
 <ul>
-<li><b>Pontos</b>: clique sobre a peça para criar pontos; o traço segue a superfície entre eles (geodésico).</li>
+<li><b>Pontos</b>: clique sobre a peça para criar pontos. O traço <b>segue a superfície</b> entre eles, contornando o que estiver
+na frente (não corta em linha reta por dentro da peça).</li>
 <li><b>Laço livre</b>: segure o botão e desenhe em volta da parte (ex.: em volta de um braço).</li>
 </ul>
-<h3>Fechar e cortar</h3>
+<h3>Fechar, ver a prévia e recortar</h3>
 <ol>
-<li>Feche clicando no <b>primeiro ponto</b> (ou pressione Enter). O corte só acontece com o contorno <b>fechado</b>.</li>
-<li>Arraste pontos para ajustar; <b>botão direito</b> num ponto apaga; <b>Desfazer ponto</b> remove o último.</li>
-<li><b>Cortar pelo contorno</b> (Enter): as duas partes recebem <b>a mesma tampa</b> — fecham perfeitamente e encaixam uma na outra.</li>
+<li>Feche clicando no <b>primeiro ponto</b> (ou Enter). Em vez de cortar na hora, aparece a <b>prévia</b>: o recorte em
+<b>laranja</b>, o resto na cor da peça e a superfície de corte em azul translúcido.</li>
+<li>Ajuste à vontade (veja <b>Prévia e molde do contorno</b>): arraste pontos, clique no traço para inserir, mude o bojo,
+a profundidade, o lado…</li>
+<li><b>Recortar</b> (Enter) aplica <b>exatamente</b> o que a prévia mostra. <b>Esc</b> ou <b>Cancelar</b> descarta. Depois, Ctrl+Z desfaz o corte.</li>
 </ol>
+<p>As duas partes recebem <b>a mesma tampa</b> — fecham perfeitamente (estanques) e encaixam uma na outra.</p>
 )" IMG("contorno_braco", "Para separar um braço, dê a volta completa nele.") R"(
+<h3>Linha aberta (faca)</h3>
+<p>Com 2 ou mais pontos, <b>Terminar linha</b> (Shift+Enter) usa o traço como uma <b>faca curva</b> que atravessa a peça na
+direção da vista: a peça é dividida dos dois lados da linha.</p>
 )" TIP("Para tirar só um pedaço da superfície (ex.: um emblema), contorne a área; para separar um membro, dê a volta inteira em torno dele.")},
+
+{"contourpreview", "Prévia e molde do contorno", "lasso", R"(
+<h1>Prévia e molde do contorno</h1>
+<p>Mesmo que o laço não seja perfeito — com cantos agudos, pontos tortos ou cruzado — dá para ajustar até o recorte ficar
+como você quer. Tudo é recalculado ao vivo e o botão <b>Recortar</b> aplica exatamente a prévia.</p>
+)" IMG("contorno_previa", "Laço irregular com cantos agudos: a prévia mostra o recorte (laranja) antes de cortar.") R"(
+<h3>Caminho entre os pontos</h3>
+<ul>
+<li><b>Superfície</b> (padrão): segue a superfície da peça entre os pontos.</li>
+<li><b>Reto</b>: como nas versões anteriores (liga os pontos pelo plano entre eles).</li>
+<li><b>Molde</b>: curva suave editável. Cada ponto ganha <b>alças</b> roxas: arraste para curvar (Alt solta as duas alças).
+<b>Duplo clique</b> num ponto (ou C sobre ele) alterna <b>canto vivo</b> / <b>suave</b>. <b>Alças automáticas</b> volta ao padrão.</li>
+<li><b>Suavização</b> arredonda o caminho inteiro; <b>Desembaraçar automaticamente</b> desfaz nós e cruzamentos.</li>
+<li><b>Encaixar em vértices e arestas</b> prende os pontos na malha; <b>Espelhar X/Y/Z</b> copia o contorno para o outro lado
+(ex.: o outro braço).</li>
+</ul>
+)" IMG("contorno_molde", "Molde: alças arrastáveis em cada ponto para desenhar a curva com precisão.") R"(
+<h3>Forma do recorte</h3>
+<ul>
+<li><b>Superfície</b>: fecha com uma tampa pelo contorno. <b>Plana</b>, <b>Abaulada</b> ou <b>Seguir pontos</b> (a tampa acompanha
+a altura dos pontos, como um molde).</li>
+<li><b>Curvatura / Bojo</b>: deixa a tampa oval <b>para fora</b> (+) ou <b>para dentro</b> (−) do recorte. Teclas [ e ].</li>
+<li><b>Atravessar</b>: corta tudo o que estiver dentro do contorno, de um lado a outro (na direção da vista ou da normal do laço).</li>
+<li><b>Profundidade</b>: corta só até a profundidade escolhida (rebaixo); com bojo, o fundo fica arredondado.</li>
+<li><b>Deslocar contorno</b> cresce (+) ou encolhe (−) o laço; <b>Folga entre partes</b> remove uma faixa entre recorte e resto
+(encaixe com folga para impressão).</li>
+<li><b>O que manter</b>: as duas partes, só o recorte ou só o resto. <b>Inverter lado</b> (I) troca qual lado é o recorte.</li>
+<li><b>Afastar o recorte na prévia</b> (E) separa visualmente a peça para conferir.</li>
+</ul>
+)" IMG("contorno_bojo", "Bojo +45%: a tampa abaulada para fora do recorte.") R"(
+)" IMG("contorno_profundidade", "Até profundidade: rebaixo de 5 mm com o contorno em estrela.") R"(
+)" IMG("contorno_linha", "Linha aberta como faca curva atravessando a peça.") R"(
+<h3>Quando não dá para cortar</h3>
+<p>O cartão <b>Diagnóstico</b> e uma dica ao lado do contorno explicam <b>por que</b> e <b>o que fazer</b>; o trecho com
+problema fica em <b>vermelho</b> e o cruzamento é marcado com um X.</p>
+)" IMG("contorno_dica", "Laço cruzado (com o desembaraço desligado): o motivo e a sugestão aparecem ao lado.") R"(
+<h3>Sessão de edição</h3>
+<ul>
+<li><b>Ctrl+Z / Ctrl+Shift+Z</b> desfazem e refazem as edições do contorno (pontos, alças, espelho…).</li>
+<li><b>Salvar contorno…</b> / <b>Abrir contorno…</b> guardam o contorno e os ajustes num arquivo .json para reutilizar.</li>
+<li>Teclas: Enter recorta · Esc descarta · W caminho · D profundidade · N tampa · I inverte · X espelha · E afasta ·
+Delete apaga o ponto sob o mouse.</li>
+</ul>
+)" TIP("Se o corte falhar com a tampa, tente “Suavização” maior, “Desembaraçar automaticamente” ou o modo “Atravessar”, que sempre fecha as peças.")},
 
 {"brush", "Pincel de recorte (B)", "brush", R"(
 <h1>Pincel de recorte <span class=key>B</span></h1>
@@ -593,7 +644,11 @@ coração pulsando. Desligue em computadores mais fracos: sem efeitos, <b>nenhum
 </table>
 <h3>Contorno</h3>
 <table class=grid>
-<tr><td>Clique no 1º ponto / )" K("Enter") R"(</td><td>Fechar / cortar</td><td>Botão direito num ponto</td><td>Apagar ponto</td></tr>
+<tr><td>Clique no 1º ponto / )" K("Enter") R"(</td><td>Fechar (prévia) / recortar</td><td>Botão direito num ponto</td><td>Apagar ponto</td></tr>
+<tr><td>)" K("Shift+Enter") R"(</td><td>Terminar linha (faca)</td><td>)" K("Esc") R"(</td><td>Descartar contorno</td></tr>
+<tr><td>)" K("Ctrl+Z") R"( / )" K("Ctrl+Shift+Z") R"(</td><td>Desfazer / refazer edição</td><td>)" K("C") R"( / duplo clique</td><td>Canto vivo / suave</td></tr>
+<tr><td>)" K("I") R"(</td><td>Inverter lado</td><td>)" K("W") R"( / )" K("D") R"( / )" K("N") R"(</td><td>Caminho / profundidade / tampa</td></tr>
+<tr><td>)" K("[ ]") R"(</td><td>Bojo − / +</td><td>)" K("X") R"( / )" K("E") R"(</td><td>Espelhar / afastar recorte</td></tr>
 </table>
 )"},
 
@@ -635,6 +690,8 @@ centraliza sozinho e entra mais fácil.</li>
 <tr><td>Programa lento</td><td>Desligue <b>Efeitos neon e animações</b> em Preferências; reduza triângulos (não use Alta resolução antes da hora).</td></tr>
 <tr><td>“OpenGL 3.3 indisponível”</td><td>Atualize o driver de vídeo. Em máquinas virtuais, ative a aceleração 3D.</td></tr>
 <tr><td>Escultura não faz nada</td><td>Clique sobre a peça (não no vazio) e verifique a força (Shift+roda).</td></tr>
+<tr><td>“Não foi possível recortar” no contorno</td><td>Veja o <b>Diagnóstico</b> (motivo e dica). Use o caminho <b>Superfície</b>, aumente a
+<b>Suavização</b>, ligue <b>Desembaraçar automaticamente</b>, mova o ponto do trecho vermelho ou troque para <b>Atravessar</b>.</td></tr>
 <tr><td>Não sei como desfazer</td><td><b>Ctrl+Z</b> desfaz qualquer passo; passe o mouse no botão desfazer para ver qual será.</td></tr>
 </table>
 )"},

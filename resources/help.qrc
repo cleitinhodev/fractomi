@@ -23,4 +23,10 @@
   <file alias="limpeza_interna.png">help/limpeza_interna.png</file>
   <file alias="saude_malha.png">help/saude_malha.png</file>
   <file alias="exportar_saude.png">help/exportar_saude.png</file>
+  <file alias="contorno_previa.png">help/contorno_previa.png</file>
+  <file alias="contorno_bojo.png">help/contorno_bojo.png</file>
+  <file alias="contorno_molde.png">help/contorno_molde.png</file>
+  <file alias="contorno_profundidade.png">help/contorno_profundidade.png</file>
+  <file alias="contorno_linha.png">help/contorno_linha.png</file>
+  <file alias="contorno_dica.png">help/contorno_dica.png</file>
 </qresource></RCC>

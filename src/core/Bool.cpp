@@ -35,7 +35,7 @@ static Manifold toM(const Mesh& m, std::string* err) {
   return M;
 }
 
-static Mesh fromM(const Manifold& M) {
+static Mesh fromM(const Manifold& M, bool doWeld = true) {
   manifold::MeshGL g = M.GetMeshGL();
   Mesh m;
   size_t nv = g.NumVert();
@@ -43,6 +43,7 @@ static Mesh fromM(const Manifold& M) {
   for (size_t i = 0; i < nv; ++i)
     m.V[i] = vec3(g.vertProperties[i * g.numProp], g.vertProperties[i * g.numProp + 1], g.vertProperties[i * g.numProp + 2]);
   m.F.assign(g.triVerts.begin(), g.triVerts.end());
+  if (!doWeld) return m;
   return weld(m.V, m.F);
 }
 
@@ -57,7 +58,7 @@ static manifold::OpType op2(Op o) {
   return o == Op::Union ? manifold::OpType::Add : o == Op::Subtract ? manifold::OpType::Subtract : manifold::OpType::Intersect;
 }
 
-Result runMany(const Mesh& base, const std::vector<std::pair<const Mesh*, Op>>& ops) {
+Result runMany(const Mesh& base, const std::vector<std::pair<const Mesh*, Op>>& ops, bool weldOut) {
   Result r;
   try {
     Manifold A = toM(base, &r.error);
@@ -74,7 +75,7 @@ Result runMany(const Mesh& base, const std::vector<std::pair<const Mesh*, Op>>& 
     if (!adds.empty()) { adds.insert(adds.begin(), A); A = Manifold::BatchBoolean(adds, manifold::OpType::Add); }
     if (!subs.empty()) A = A - Manifold::BatchBoolean(subs, manifold::OpType::Add);
     if (A.Status() != Manifold::Error::NoError) { r.error = errText(A.Status()); return r; }
-    r.mesh = fromM(A);
+    r.mesh = fromM(A, weldOut);
     r.ok = true;
   } catch (const std::exception& ex) {
     r.error = std::string("falha na booleana: ") + ex.what();
@@ -82,7 +83,7 @@ Result runMany(const Mesh& base, const std::vector<std::pair<const Mesh*, Op>>& 
   return r;
 }
 
-Result run(const Mesh& a, const Mesh& b, Op op) { return runMany(a, {{&b, op}}); }
+Result run(const Mesh& a, const Mesh& b, Op op, bool weldOut) { return runMany(a, {{&b, op}}, weldOut); }
 
 Result unionAll(const std::vector<const Mesh*>& list) {
   Result r;
@@ -92,7 +93,7 @@ Result unionAll(const std::vector<const Mesh*>& list) {
   return runMany(*list[0], ops);
 }
 
-SplitResult split(const Mesh& a, const Mesh& cutter) {
+SplitResult split(const Mesh& a, const Mesh& cutter, bool weldOut) {
   SplitResult r;
   try {
     Manifold A = toM(a, &r.error);
@@ -101,8 +102,8 @@ SplitResult split(const Mesh& a, const Mesh& cutter) {
     Manifold C = toM(cutter, &e);
     if (!e.empty()) { r.error = "cortador inválido: " + e; return r; }
     auto [in, out] = A.Split(C);
-    r.a = fromM(in);
-    r.b = fromM(out);
+    r.a = fromM(in, weldOut);
+    r.b = fromM(out, weldOut);
     r.ok = true;
   } catch (const std::exception& ex) {
     r.error = std::string("falha no corte: ") + ex.what();

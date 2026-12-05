@@ -54,6 +54,8 @@ class Tool : public QObject {
   /// Barra de ações flutuante no rodapé da vista (opcional)
   virtual QWidget* bottomBar() { return nullptr; }
   virtual bool busyBlocks() const { return true; }
+  /// Desfazer/refazer dentro da sessão da ferramenta (Ctrl+Z / Ctrl+Shift+Z); false = usa o histórico do documento
+  virtual bool localUndo(bool /*redo*/) { return false; }
 
  signals:
   void hintsChanged();

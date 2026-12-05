@@ -468,7 +468,7 @@ bool MainWindow::autotest(const QString& dir) {
     // ajuda
     showHelp("connectors");
     HelpWindow* hw = helpWindow();
-    L.check(hw && hw->isVisible() && hw->sectionCount() >= 27, QString("ajuda aberta com %1 seções").arg(hw ? hw->sectionCount() : 0));
+    L.check(hw && hw->isVisible() && hw->sectionCount() >= 28, QString("ajuda aberta com %1 seções").arg(hw ? hw->sectionCount() : 0));
     int missing = 0, imgs = 0;
     QRegularExpression re(":/help/([a-z_0-9]+)\\.png");
     for (auto& sec : helpSections())
@@ -1156,6 +1156,279 @@ bool MainWindow::autotest(const QString& dir) {
       L.check(g1 && g2 && still == 0 && closedFiles,
               QString("exportação avisa malha aberta (único %1 · lote %2) e fecha automaticamente → arquivos fechados %3").arg(g1).arg(g2).arg(closedFiles));
     }
+  }
+
+  // 14. v1.3.0 — contorno/linha com prévia editável (caminho pela superfície, bojo, molde, profundidade, linha, dicas)
+  {
+    L.line("== v1.3.0: contorno com prévia editável");
+    auto key = [&](int k, Qt::KeyboardModifiers m = Qt::NoModifier) {
+      QKeyEvent ev(QEvent::KeyPress, k, m);
+      QApplication::sendEvent(vp_, &ev);
+      pump(30);
+    };
+    ContourTool* t = nullptr;
+    auto waitPrev = [&] {
+      QElapsedTimer w;
+      w.start();
+      do pump(30);
+      while (t->previewActive() && (t->computing_ || (t->debounce_ && t->debounce_->isActive()) || t->prevGen_ != t->gen_ || !t->prev_) &&
+             w.elapsed() < 60000);
+      pump(250);
+      return t->prev_ && t->prevGen_ == t->gen_;
+    };
+    auto setDirect = [&](const std::vector<vec3>& origins, const std::vector<vec3>& dirs, float maxd) {
+      t->clear();
+      t->partId_ = doc_->part(0)->id;
+      t->mesh_ = doc_->part(0)->mesh;
+      for (size_t i = 0; i < origins.size(); ++i) {
+        Hit h;
+        if (doc_->part(0)->bvh->raycast(origins[i], dirs[i], h, maxd)) t->pts_.push_back({h.p, int(h.tri)});
+      }
+      t->retrace();
+    };
+    auto surf = [&](vec3 p) {  // ponto da frente da peça (raio +Y) — clicar nele independe da perspectiva
+      Hit h;
+      if (doc_->count() && doc_->part(0)->bvh && doc_->part(0)->bvh->raycast(p, vec3(0, 1, 0), h)) return h.p;
+      return p;
+    };
+    vec3 c(22, 0, 82);
+    vec3 axis = vec3(glm::rotate(mat4(1), glm::radians(145.0f), vec3(0, 1, 0)) * glm::vec4(0, 0, 1, 0));
+    vec3 u = glm::normalize(glm::cross(axis, vec3(0, 1, 0))), v = glm::cross(axis, u);
+    // a) laço irregular com cantos agudos em volta do braço (falhava no corte antigo)
+    fresh();
+    setTool("contour");
+    t = static_cast<ContourTool*>(tool_);
+    doc_->ensureCaches(0);
+    {
+      std::vector<vec3> O, D;
+      for (int i = 0; i < 8; ++i) {
+        float a = i / 8.0f * 6.2831853f;
+        vec3 dir = u * std::cos(a) + v * std::sin(a), cc = c + axis * (8.0f + (i % 2 ? 9.0f : -7.0f));
+        O.push_back(cc + dir * 12.0f);
+        D.push_back(-dir);
+      }
+      setDirect(O, D, 12.0f);
+    }
+    L.check(t->pts_.size() == 8, QString("zigue-zague no braço: %1 pontos").arg(t->pts_.size()));
+    {
+      std::vector<vec3> P;
+      for (auto& q : t->pts_) P.push_back(q.p);
+      auto old = surfaceLoopCut(*doc_->part(0)->mesh, P);
+      L.check(!old.ok, "caminho reto (antigo) não corta este laço: " + QString::fromStdString(old.error));
+    }
+    t->closeLoop();
+    bool got = waitPrev();
+    L.check(got && t->prev_->ok && t->prev_->pieceSolid && t->prev_->restSolid,
+            "prévia do laço agudo pela superfície: recorte e resto fechados " + (got && !t->prev_->ok ? QString::fromStdString(t->prev_->error) : QString()));
+    L.check(t->gpuHas_ || (pump(200), t->gpuHas_), "prévia desenhada (resto + recorte laranja + superfície de corte)");
+    vp_->viewFrom(vec3(1, -1, 0.4f), false);
+    vp_->cam.setTargetDist(c + axis * 8.0f, 95);
+    idle(150);
+    double flatVol = got && t->prev_->ok ? t->prev_->piece.volume() : 0;
+    shot("v13_previa_laco_agudo");
+    // b) bojo (tampa abaulada)
+    t->bulge_->setValue(45, false);
+    got = waitPrev();
+    L.check(t->prm_.cap == loopcut::Cap::Dome && got && t->prev_->ok && std::abs(t->prev_->piece.volume() - flatVol) > 1.0,
+            QString("bojo +45%: tampa abaulada muda o recorte (%1 → %2 mm³)").arg(flatVol, 0, 'f', 0).arg(got ? t->prev_->piece.volume() : 0, 0, 'f', 0));
+    shot("v13_bojo");
+    t->bulge_->setValue(0, false);
+    t->capSeg_->setIndex(0, false);
+    // c) molde: alças arrastáveis
+    t->pathSeg_->setIndex(2, false);
+    got = waitPrev();
+    L.check(got && t->prev_->ok, "molde (curva suave) corta");
+    vec3 hw;
+    bool hasH = t->handlePos(3, hw);
+    QPointF hs = proj(hw), ps = proj(t->pts_[1].p);
+    L.check(hasH, "alças do molde visíveis");
+    if (hasH) {
+      QPointF to = hs + (hs - ps) * 0.8;
+      mouse(vp_, QEvent::MouseMove, hs, Qt::NoButton, Qt::NoButton);
+      mouse(vp_, QEvent::MouseButtonPress, hs, Qt::LeftButton, Qt::LeftButton);
+      for (int k = 1; k <= 6; ++k) mouse(vp_, QEvent::MouseMove, hs + (to - hs) * (k / 6.0), Qt::NoButton, Qt::LeftButton);
+      mouse(vp_, QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton);
+      got = waitPrev();
+      L.check(t->pts_[1].custom && got && t->prev_->ok, "arrastar alça edita a curva e a prévia acompanha");
+    }
+    shot("v13_molde_alcas");
+    bool cust = t->pts_[1].custom;
+    bool u1 = t->localUndo(false);
+    bool afterUndo = t->pts_[1].custom;
+    bool r1 = t->localUndo(true);
+    L.check(cust && u1 && !afterUndo && r1 && t->pts_[1].custom, "desfazer/refazer dentro da sessão do contorno");
+    // d) Enter aplica exatamente a prévia
+    got = waitPrev();
+    double pv = got && t->prev_->ok ? t->prev_->piece.volume() : -1, rv = got && t->prev_->ok ? t->prev_->rest.volume() : -1;
+    key(Qt::Key_Return);
+    idle();
+    bool same = false;
+    if (doc_->count() == 2) {
+      double a = doc_->part(0)->mesh->volume(), b = doc_->part(1)->mesh->volume();
+      same = (std::abs(a - rv) < 1e-3 && std::abs(b - pv) < 1e-3) || (std::abs(a - pv) < 1e-3 && std::abs(b - rv) < 1e-3);
+    }
+    L.check(doc_->count() == 2 && allSolid() && same, "Recortar (Enter) aplica exatamente a prévia; peças estanques");
+    doc_->undo();
+    idle();
+    L.check(doc_->count() == 1, "desfazer volta a peça inteira");
+
+    t->pathSeg_->setIndex(1, false);
+    // e) estrela no peito clicada, até profundidade, inverter lado, folga
+    fresh();
+    setTool("contour");
+    t = static_cast<ContourTool*>(tool_);
+    vp_->viewFrom(vec3(0, -1, 0), false);
+    vp_->cam.setTargetDist(vec3(0, -40, 72), 90);  // perto do peito: pontos bem separados na tela
+    idle(200);
+    doc_->ensureCaches(0);
+    for (int i = 0; i < 12; ++i) {
+      float a = i / 12.0f * 6.2831853f, r = i % 2 ? 3.0f : 8.5f;
+      click(vp_, proj(surf(vec3(r * std::cos(a), -60, 72 + r * std::sin(a)))));
+    }
+    click(vp_, proj(surf(vec3(8.5f, -60, 72))));
+    L.check(t->closed_ && t->pts_.size() == 12, QString("estrela clicada e fechada (%1 pontos)").arg(t->pts_.size()));
+    got = waitPrev();
+    L.check(got && t->prev_->ok, "estrela aguda: prévia ok");
+    // duplo clique no traço insere 1 ponto (desfazer na sessão remove); duplo clique no ponto alterna canto
+    size_t n0 = t->pts_.size();
+    QPointF mid;
+    bool found = false;
+    for (auto& sg : t->segs_) {
+      if (sg.size() < 3) continue;
+      QPointF s = proj(sg[sg.size() / 2]);
+      if (t->pointAt(s) < 0 && t->segmentAt(s, nullptr) >= 0) { mid = s; found = true; break; }
+    }
+    if (found) {
+      click(vp_, mid);
+      mouse(vp_, QEvent::MouseButtonDblClick, mid, Qt::LeftButton, Qt::LeftButton);
+      mouse(vp_, QEvent::MouseButtonRelease, mid, Qt::LeftButton, Qt::NoButton);
+    }
+    L.check(found && t->pts_.size() == n0 + 1, QString("duplo clique no traço insere um ponto (%1 → %2)").arg(n0).arg(t->pts_.size()));
+    t->localUndo(false);
+    got = waitPrev();
+    L.check(t->pts_.size() == n0, "Ctrl+Z da sessão remove o ponto inserido");
+    t->depthSeg_->setIndex(2, false);
+    t->depth_->setValue(5, false);
+    got = waitPrev();
+    double dv = got && t->prev_->ok ? t->prev_->piece.volume() : 0;
+    L.check(got && t->prev_->ok && t->prev_->pieceSolid && t->prev_->restSolid, "até profundidade 5 mm: rebaixo fechado");
+    vp_->viewFrom(vec3(0.5f, -1, 0.3f), false);
+    shot("v13_profundidade");
+    key(Qt::Key_I);
+    got = waitPrev();
+    L.check(got && t->prev_->ok && std::abs(t->prev_->rest.volume() - dv) < 1e-2, "inverter lado (I) troca recorte e resto");
+    key(Qt::Key_I);
+    t->kerf_->setValue(0.3, false);
+    got = waitPrev();
+    L.check(got && t->prev_->ok && t->prev_->piece.volume() < dv, "folga 0.3 mm entre as partes");
+    t->kerf_->setValue(0, false);
+    t->keepSeg_->setIndex(1, false);
+    got = waitPrev();
+    t->apply();
+    idle();
+    L.check(doc_->count() == 1 && allSolid() && std::abs(doc_->part(0)->mesh->volume() - dv) < 1e-2, "manter só o recorte");
+    t->keepSeg_->setIndex(0, false);
+    t->depthSeg_->setIndex(0, false);
+
+    // f) linha aberta = faca curva (Shift+Enter)
+    fresh();
+    setTool("contour");
+    t = static_cast<ContourTool*>(tool_);
+    vp_->viewFrom(vec3(0, -1, 0), false);
+    idle(200);
+    doc_->ensureCaches(0);
+    vp_->cam.setTargetDist(vec3(0, -40, 60), 130);
+    idle(150);
+    for (int i = 0; i < 5; ++i) click(vp_, proj(surf(vec3(-8 + i * 4, -60, 58 + (i % 2) * 4))));
+    L.check(t->pts_.size() == 5, QString("linha com %1 pontos").arg(t->pts_.size()));
+    key(Qt::Key_Return, Qt::ShiftModifier);
+    L.check(t->lineDone_ && t->prm_.mode == loopcut::Mode::Through, "Shift+Enter termina a linha (modo atravessar)");
+    got = waitPrev();
+    L.check(got && t->prev_->ok && t->prev_->pieceSolid && t->prev_->restSolid, "linha: prévia da faca curva com as duas partes fechadas");
+    vp_->viewFrom(vec3(0.6f, -1, 0.25f), false);
+    shot("v13_linha_faca");
+    t->apply();
+    idle();
+    L.check(doc_->count() == 2 && allSolid(), "linha corta a peça em duas, estanques");
+
+    // g) laço que se cruza: aviso + dica; desembaraçar resolve
+    fresh();
+    setTool("contour");
+    t = static_cast<ContourTool*>(tool_);
+    doc_->ensureCaches(0);
+    {
+      std::vector<vec3> O, D;
+      for (int i = 0; i < 12; ++i) {
+        float a = i / 12.0f * 6.2831853f;
+        O.push_back(vec3(10 * std::sin(a), -60, 72 + 6 * std::sin(2 * a)));
+        D.push_back(vec3(0, 1, 0));
+      }
+      setDirect(O, D, 1e9f);
+    }
+    t->untangle_->setChecked(false);
+    t->closeLoop();
+    got = waitPrev();
+    L.check(got && !t->prev_->ok && !t->path_.badSegs.empty() && t->diag_->text().contains("Dica:"), "laço cruzado: trecho em vermelho + motivo e sugestão");
+    vp_->viewFrom(vec3(0, -1, 0.1f), false);
+    vp_->frame(false, false);
+    mouse(vp_, QEvent::MouseMove, proj(vec3(0, -60, 72)), Qt::NoButton, Qt::NoButton);
+    shot("v13_erro_dica");
+    t->untangle_->setChecked(true);
+    got = waitPrev();
+    L.check(got && t->prev_->ok, "desembaraçar automaticamente resolve o cruzamento");
+    // h) salvar/abrir contorno, espelhar
+    QString cf = dir + "/contorno_v13.json";
+    size_t np = t->pts_.size();
+    bool sv = t->saveTo(cf);
+    t->clear();
+    doc_->select(0);
+    bool ld = t->loadFrom(cf);
+    L.check(sv && ld && t->pts_.size() == np && t->closed_, "salvar e abrir contorno (.json)");
+    QFile::remove(cf);
+    {
+      std::vector<vec3> O, D;
+      for (int i = 0; i < 12; ++i) {
+        float a = i / 12.0f * 6.2831853f;
+        vec3 dir = u * std::cos(a) + v * std::sin(a);
+        O.push_back(c + axis * 8.0f + dir * 9.0f);
+        D.push_back(-dir);
+      }
+      setDirect(O, D, 9.0f);
+    }
+    t->closeLoop();
+    t->mirror(0);
+    bool left = !t->pts_.empty() && t->pts_[0].p.x < -10;
+    got = waitPrev();
+    L.check(left && got && t->prev_->ok, "espelhar em X leva o contorno para o outro braço e corta");
+    int pi = t->pointAt(proj(t->pts_[0].p));
+    if (pi >= 0) {
+      QPointF s = proj(t->pts_[pi].p);
+      click(vp_, s);
+      mouse(vp_, QEvent::MouseButtonDblClick, s, Qt::LeftButton, Qt::LeftButton);
+      mouse(vp_, QEvent::MouseButtonRelease, s, Qt::LeftButton, Qt::NoButton);
+    }
+    L.check(pi >= 0 && t->pts_[pi].corner, "duplo clique no ponto vira canto vivo");
+    // j) encaixe em vértices
+    t->clear();
+    vp_->viewFrom(vec3(0, -1, 0), false);
+    idle(150);
+    t->snapT_->setChecked(true);
+    click(vp_, proj(surf(vec3(3, -60, 70))));
+    bool onVert = false;
+    if (!t->pts_.empty()) {
+      const Mesh& M = *doc_->part(0)->mesh;
+      int tri = t->pts_[0].tri;
+      for (int k = 0; k < 3 && tri >= 0; ++k) onVert |= glm::distance(M.V[M.F[3 * tri + k]], t->pts_[0].p) < 1e-4f;
+      if (!onVert && tri >= 0)
+        for (int k = 0; k < 3; ++k) {
+          vec3 a = M.V[M.F[3 * tri + k]], b = M.V[M.F[3 * tri + (k + 1) % 3]];
+          vec3 q = t->pts_[0].p;
+          onVert |= glm::length(glm::cross(b - a, q - a)) / std::max(1e-9f, glm::length(b - a)) < 1e-3f;
+        }
+    }
+    L.check(onVert, "encaixe: ponto cai num vértice ou aresta da malha");
+    t->snapT_->setChecked(false);
+    t->clear();
   }
 
   // 11. desempenho de desenho com malha grande

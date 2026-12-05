@@ -7,6 +7,7 @@
 #include "core/Cuts.h"
 #include "core/Sculpt.h"
 #include "core/SurfaceCut.h"
+#include "core/LoopCut.h"
 #include "core/Shapes.h"
 #include "core/EditMesh.h"
 #include "core/Cleanup.h"
@@ -184,11 +185,12 @@ class ContourTool : public Tool {
 
  public:
   using Tool::Tool;
+  ~ContourTool() override;
   QString key() const override { return "contour"; }
   QString title() const override { return "Contorno na superfície"; }
   QString iconName() const override { return "contour"; }
   QString shortcut() const override { return "L"; }
-  QString tip() const override { return "Desenhe sobre a peça (pontos ou laço livre). Só corta quando o contorno estiver fechado."; }
+  QString tip() const override { return "Desenhe sobre a peça (pontos ou laço livre). Ao fechar aparece a prévia editável do recorte."; }
   QString onboarding() const override;
   QList<MouseHint> hints() const override;
   void activate() override;
@@ -197,37 +199,86 @@ class ContourTool : public Tool {
   bool move(QMouseEvent*) override;
   bool release(QMouseEvent*) override;
   bool rightClick(QMouseEvent*) override;
+  bool doubleClick(QMouseEvent*) override;
   bool key(QKeyEvent*) override;
   void drawGL(Renderer&) override;
   void paint(QPainter&) override;
   void docChanged() override;
+  const GpuMesh* overrideGpu(int partIndex) override;
+  bool localUndo(bool redo) override;
   QWidget* bottomBar() override;
   void apply();
   void clear();
   void closeLoop();
+  void finishLine();  // linha aberta terminada: prévia como faca (atravessar)
+  bool saveTo(const QString& file) const;
+  bool loadFrom(const QString& file);
+  void mirror(int axis);
+  void toggleCorner(int i);
+  void flip();
 
  protected:
   QWidget* createPanel() override;
 
  private:
-  struct Pt { r3d::vec3 p; int tri; };
+  struct Pt {
+    r3d::vec3 p;
+    int tri;
+    bool corner = false, custom = false;
+    r3d::vec3 hin{0}, hout{0};
+  };
+  struct Snap { std::vector<Pt> pts; bool closed, line; };
   std::vector<Pt> pts_;
-  bool closed_ = false, lasso_ = false, drawing_ = false;
-  int partId_ = -1, dragPt_ = -1, hoverPt_ = -1, hoverSeg_ = -1;
+  bool closed_ = false, lasso_ = false, drawing_ = false, lineDone_ = false;
+  int partId_ = -1, dragPt_ = -1, hoverPt_ = -1, hoverSeg_ = -1, selPt_ = -1;
+  int dragHandle_ = -1, hoverHandle_ = -1;  // 2*i (entrada) / 2*i+1 (saída)
+  bool dragMoved_ = false;
   r3d::MeshPtr mesh_;
   std::unique_ptr<r3d::SurfaceCut> sc_;
+  std::shared_ptr<r3d::loopcut::Context> ctx_;
+  r3d::loopcut::Params prm_;
+  int dirMode_ = 0;  // 0 = vista atual, 1 = normal do contorno
+  r3d::vec3 dirVec_{0, 1, 0}, explodeOff_{0};
+  int lastInserted_ = -1;
+  bool snap_ = false, explode_ = false, showCutter_ = true;
   std::vector<std::vector<r3d::vec3>> segs_;  // caminho traçado de cada trecho
   std::vector<bool> segOk_;
-  QPointF lastLassoPx_;
+  r3d::loopcut::PathResult path_;
+  QPointF lastLassoPx_, mousePx_;
+  std::vector<Snap> undo_, redo_;
+  // prévia
+  uint64_t gen_ = 0, prevGen_ = 0;
+  bool computing_ = false, pending_ = false;
+  std::shared_ptr<r3d::loopcut::Result> prev_;
+  GpuMesh restGpu_, pieceGpu_, cutterGpu_;
+  bool gpuDirty_ = false, gpuHas_ = false;
+  class QTimer* debounce_ = nullptr;
+  // interface
   QWidget* bar_ = nullptr;
-  QPushButton *closeBtn_ = nullptr, *cutBtn_ = nullptr;
-  QLabel* info_ = nullptr;
-  Segmented* modeSeg_ = nullptr;
+  QPushButton *closeBtn_ = nullptr, *cutBtn_ = nullptr, *lineBtn_ = nullptr, *cutBtn2_ = nullptr;
+  QLabel *info_ = nullptr, *diag_ = nullptr, *ptInfo_ = nullptr;
+  Segmented *modeSeg_ = nullptr, *pathSeg_ = nullptr, *depthSeg_ = nullptr, *capSeg_ = nullptr, *keepSeg_ = nullptr, *dirSeg_ = nullptr;
+  SliderField *bulge_ = nullptr, *smooth_ = nullptr;
+  NumField *depth_ = nullptr, *offset_ = nullptr, *kerf_ = nullptr;
+  Toggle *untangle_ = nullptr, *snapT_ = nullptr, *explodeT_ = nullptr, *cutterT_ = nullptr;
   bool hitPart(const QPointF& p, Pt& out, bool anyPart);
   void retrace();
   int pointAt(const QPointF& p) const;
   int segmentAt(const QPointF& p, r3d::vec3* where) const;
+  int handleAt(const QPointF& p) const;
+  bool handlePos(int h, r3d::vec3& out) const;
   void updateUi();
+  void ensureCtx();
+  std::vector<r3d::loopcut::Ctrl> ctrls() const;
+  r3d::loopcut::Params params() const;
+  bool previewActive() const { return closed_ || lineDone_; }
+  void changed(bool push = false);  // contorno mudou: retraça e agenda prévia
+  void pushUndo();
+  void schedulePreview();
+  void startCompute();
+  void syncPanel();
+  void insertAt(int seg, const Pt& p);
+  void removePoint(int i);
 };
 
 // ---------------------------------------------------------------- Pincel de recorte

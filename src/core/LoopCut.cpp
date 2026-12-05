@@ -202,12 +202,15 @@ float segSeg(const vec3& p1, const vec3& q1, const vec3& p2, const vec3& q2) {
 // Remove "nós": trechos não vizinhos que se cruzam ou se encostam (distância < minSep). Fica o lado mais longo.
 // Devolve quantos nós foram desfeitos; em report, os índices (no vetor original) dos trechos em conflito.
 int declutter(std::vector<vec3>& P, std::vector<int>* tag, bool closed, float minSep, bool fix, std::vector<std::pair<int, int>>* report,
-              std::vector<vec3>* marks) {
+              std::vector<vec3>* marks, float arcGap = 0) {
   int removed = 0;
   for (int iter = 0; iter < 64; ++iter) {
     size_t N = P.size();
     size_t S = closed ? N : N - 1;
     if (N < (closed ? 4u : 3u)) break;
+    std::vector<float> acc(N + 1, 0);  // comprimento acumulado (vizinhança medida pelo caminho)
+    for (size_t k = 0; k < N; ++k) acc[k + 1] = acc[k] + glm::distance(P[k], P[(k + 1) % N]);
+    float total = closed ? acc[N] : acc[N - 1];
     int gap = 4;
     bool found = false;
     size_t fi = 0, fj = 0;
@@ -237,6 +240,11 @@ int declutter(std::vector<vec3>& P, std::vector<int>* tag, bool closed, float mi
         size_t d = i > j ? i - j : j - i;
         if (closed) d = std::min(d, S - d);
         if (d <= size_t(gap)) continue;
+        if (arcGap > 0) {
+          float ad = std::abs(acc[i] - acc[j]);
+          if (closed) ad = std::min(ad, total - ad);
+          if (ad < arcGap) continue;
+        }
         if (segSeg(a, b, P[j], P[(j + 1) % N]) < minSep) { found = true; fi = j; fj = i; break; }
       }
       // insere o segmento i na grade
@@ -254,7 +262,6 @@ int declutter(std::vector<vec3>& P, std::vector<int>* tag, bool closed, float mi
     // fi < fj. Laço interno: fi+1..fj ; externo: o resto
     float inner = 0;
     for (size_t k = fi + 1; k < fj; ++k) inner += glm::distance(P[k], P[k + 1]);
-    float total = length(P, closed);
     bool dropInner = !closed || inner <= total - inner;
     std::vector<vec3> np;
     std::vector<int> nt;
@@ -622,7 +629,7 @@ PathResult buildPath(const Context& ctx, const std::vector<Ctrl>& c, const Param
   }
   // nós e cruzamentos
   std::vector<std::pair<int, int>> rep;
-  int u = declutter(R.pts, &R.segOf, closed, h * 0.5f, p.untangle, &rep, &R.marks);
+  int u = declutter(R.pts, &R.segOf, closed, h * 0.1f, p.untangle, &rep, &R.marks, h * 4.0f);
   for (auto& [a, b] : rep) { R.badSegs.push_back(a); R.badSegs.push_back(b); }
   std::sort(R.badSegs.begin(), R.badSegs.end());
   R.badSegs.erase(std::unique(R.badSegs.begin(), R.badSegs.end()), R.badSegs.end());
@@ -724,6 +731,22 @@ bool prism(const std::vector<glm::dvec2>& poly, const mat4& F, double z0, double
     for (size_t t = 0; t < out.triCount(); ++t) std::swap(out.F[3 * t + 1], out.F[3 * t + 2]);
   return true;
 }
+// faixa (paredes) ao longo do caminho, só para a prévia da faca/cortador
+Mesh ribbon(const std::vector<glm::dvec2>& pl, bool closed, const mat4& F, double z0, double z1) {
+  Mesh out;
+  size_t n = pl.size();
+  if (n < 2) return out;
+  for (auto& q : pl) {
+    out.V.push_back(vec3(F * glm::vec4(float(q.x), float(q.y), float(z0), 1)));
+    out.V.push_back(vec3(F * glm::vec4(float(q.x), float(q.y), float(z1), 1)));
+  }
+  size_t S = closed ? n : n - 1;
+  for (size_t k = 0; k < S; ++k) {
+    uint32_t a = uint32_t(2 * k), b = uint32_t(2 * ((k + 1) % n));
+    out.F.insert(out.F.end(), {a, b, b + 1, a, b + 1, a + 1});
+  }
+  return out;
+}
 }  // namespace
 
 // =====================================================================  cálculo completo
@@ -739,7 +762,15 @@ Result compute(const Context& ctx, const std::vector<Ctrl>& c, const Params& p) 
   auto finish = [&](Mesh a, Mesh b) {
     if (p.flip) std::swap(a, b);
     auto fix = [&](Mesh& m, bool& solid, const char* nm) {
-      solid = check(m).watertight || (!m.empty() && boolean::isSolid(m));
+      if (!m.empty()) {  // soldado (padrão) ou como o motor gerou — fica o que fecha
+        Mesh w = weld(m.V, m.F);
+        if (check(w).watertight || !check(m).watertight) m = std::move(w);
+      }
+      solid = check(m).watertight;
+      if (!solid && !m.empty()) {  // toques por aresta/vértice depois da solda: separa sem mudar a forma
+        Mesh sp = splitNonManifold(m);
+        if (check(sp).watertight) { m = std::move(sp); solid = true; return; }
+      }
       if (!solid && !m.empty()) {
         int nfill = 0;
         Mesh f = fixOrientation(fillHoles(m, &nfill));
@@ -845,6 +876,7 @@ Result compute(const Context& ctx, const std::vector<Ctrl>& c, const Params& p) 
     pmax = std::max(pmax, z);
   }
   double margin = std::max(1.0, double(bb.diag()) * 0.02);
+  size_t userN = 0;
   if (!p.closed) {  // linha: estende as pontas e fecha um lado inteiro
     if (poly.size() < 2) { res.error = "linha curta demais"; res.hint = "Coloque pelo menos 2 pontos."; return res; }
     double L = bb.diag() * 3.0 + 10;
@@ -866,6 +898,7 @@ Result compute(const Context& ctx, const std::vector<Ctrl>& c, const Params& p) 
       }
       poly = moved;
     }
+    userN = poly.size();
     std::vector<glm::dvec2> P;
     P.push_back(a + ta * L);
     P.insert(P.end(), poly.begin(), poly.end());
@@ -910,18 +943,28 @@ Result compute(const Context& ctx, const std::vector<Ctrl>& c, const Params& p) 
   };
   Mesh cutter;
   if (!cutterFor(0, cutter)) { res.hint = "Use “Desembaraçar automaticamente”, mova os pontos ou troque a direção do corte."; return res; }
-  res.cutter = cutter;
+  if (p.closed) res.cutter = (p.mode == Mode::Depth && std::abs(bulgeAmt) > 1e-6) ? cutter : ribbon(poly, true, F, z0, z1);
+  else {  // linha: só a faixa ao longo do que foi desenhado (+ um pouco nas pontas)
+    std::vector<glm::dvec2> pl(poly.begin() + 1, poly.begin() + 1 + std::max<size_t>(userN, 2));
+    double ext = std::max(2.0, double(bb.diag()) * 0.04);
+    if (pl.size() >= 2) {
+      glm::dvec2 t0 = pl[0] - pl[1], t1 = pl.back() - pl[pl.size() - 2];
+      if (glm::length(t0) > 1e-9) pl.insert(pl.begin(), pl[0] + glm::normalize(t0) * ext);
+      if (glm::length(t1) > 1e-9) pl.push_back(pl.back() + glm::normalize(t1) * ext);
+    }
+    res.cutter = ribbon(pl, false, F, z0, z1);
+  }
   Mesh piece, rest;
   if (p.kerf > 1e-5f) {
     Mesh cIn, cOut;
     if (!cutterFor(-p.kerf * 0.5, cIn) || !cutterFor(p.kerf * 0.5, cOut)) { res.hint = hintFor(res.error, p); return res; }
-    auto a = boolean::run(M, cIn, boolean::Op::Intersect);
-    auto b = boolean::run(M, cOut, boolean::Op::Subtract);
+    auto a = boolean::run(M, cIn, boolean::Op::Intersect, false);
+    auto b = boolean::run(M, cOut, boolean::Op::Subtract, false);
     if (!a.ok || !b.ok) { res.error = !a.ok ? a.error : b.error; res.hint = hintFor(res.error, p); return res; }
     piece = std::move(a.mesh);
     rest = std::move(b.mesh);
   } else {
-    auto s = boolean::split(M, cutter);
+    auto s = boolean::split(M, cutter, false);
     if (!s.ok) { res.error = s.error.empty() ? "a booleana falhou" : s.error; res.hint = hintFor(res.error, p); return res; }
     piece = std::move(s.a);
     rest = std::move(s.b);

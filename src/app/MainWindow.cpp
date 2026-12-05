@@ -199,9 +199,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   sc(QKeySequence("Ctrl+Shift+S"), [this] { saveProject(true); });
   sc(QKeySequence::New, [this] { newProject(); });
   sc(QKeySequence("Ctrl+E"), [this] { exportDialog(); });
-  sc(QKeySequence::Undo, [this] { if (!busy_) doc_->undo(); });
-  sc(QKeySequence("Ctrl+Shift+Z"), [this] { if (!busy_) doc_->redo(); });
-  sc(QKeySequence("Ctrl+Y"), [this] { if (!busy_) doc_->redo(); });
+  sc(QKeySequence::Undo, [this] { if (!busy_ && !(tool_ && tool_->localUndo(false))) doc_->undo(); });
+  sc(QKeySequence("Ctrl+Shift+Z"), [this] { if (!busy_ && !(tool_ && tool_->localUndo(true))) doc_->redo(); });
+  sc(QKeySequence("Ctrl+Y"), [this] { if (!busy_ && !(tool_ && tool_->localUndo(true))) doc_->redo(); });
   sc(QKeySequence(Qt::Key_F1), [this] { showHelp(); });
   sc(QKeySequence("Ctrl+G"), [this] { groupSelection(); });
   sc(QKeySequence("Shift+A"), [this] {
