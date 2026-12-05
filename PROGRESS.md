@@ -85,3 +85,13 @@ Regras: trabalhar só neste branch; não mexer em main, v1.1.0, tags/releases ex
 - [x] Pacote `Fractomi-1.2.0-Windows-x64.zip` + SHA256SUMS.txt; branch `v1.2.0` publicado; pre-release v1.2.0 (v1.0.0 continua Latest)
 - Limites conhecidos: faces do modo de edição não vão para o projeto (recalculadas ao abrir: faces coplanares vizinhas se juntam);
   extrudar só faces; modo de edição até 400 mil triângulos; autointerseções até 3 milhões de triângulos (sob demanda).
+
+## v1.3.0 — contorno/laço com prévia editável (branch `v1.3.0`, a partir de v1.2.0)
+Regras: trabalhar só neste branch; não mexer em main, v1.1.0, v1.2.0, tags/releases existentes; sem force-push.
+- [x] Núcleo `core/LoopCut`: caminho reto (antigo, intacto) / pela superfície (geodésico) / molde (spline com alças),
+      suavização, deslocar (crescer/encolher), desembaraçar nós, tampa plana/abaulada/seguir pontos (bojo ±),
+      modos superfície / atravessar tudo / até profundidade (sólido de corte + booleana), folga (kerf), inverter lado,
+      linha aberta como faca curva, espelho, dicas de erro; tentativas automáticas mais suaves se o traçado fiel falhar.
+- [x] Testes core: 316 ok (laço em zigue-zague e estrela aguda que falhavam no corte antigo agora cortam fechados)
+- [ ] Ferramenta: prévia ao fechar, painel com controles, alças do molde, teclas, salvar/abrir contorno, desfazer na sessão
+- [ ] Autoteste GUI + capturas, Ajuda/README/LEIA-ME, versão 1.3.0, pacote, wine, release

@@ -104,7 +104,7 @@ SurfaceCut::Trace SurfaceCut::trace(const std::vector<vec3>& pts, const std::vec
   return out;
 }
 
-SurfaceCut::Cut SurfaceCut::cut(std::vector<PathNode> nodes) const {
+SurfaceCut::Cut SurfaceCut::cut(std::vector<PathNode> nodes, const CapFn* capFn) const {
   Cut res;
   size_t K = nodes.size();
   if (K < 3) { res.error = "o contorno é pequeno demais para cortar"; return res; }
@@ -212,7 +212,26 @@ SurfaceCut::Cut SurfaceCut::cut(std::vector<PathNode> nodes) const {
   }
   std::vector<std::array<uint32_t, 3>> cap;  // índices locais (K = centro)
   bool useCenter = false;
-  try {
+  std::vector<vec3> capExtra;
+  if (capFn) {
+    std::vector<vec3> loopPts(K);
+    for (size_t k = 0; k < K; ++k) loopPts[k] = nodes[k].p;
+    dvec3 pc(0);
+    double pa = 0;
+    for (size_t t = 0; t < ntt; ++t)
+      if (side[t] == small) {
+        dvec3 a = pos[nidx[3 * t]], b = pos[nidx[3 * t + 1]], c = pos[nidx[3 * t + 2]];
+        double ar = glm::length(glm::cross(b - a, c - a));
+        pc += (a + b + c) / 3.0 * ar;
+        pa += ar;
+      }
+    vec3 pieceDir = pa > 0 ? vec3(pc / pa - cen) : vec3(0);
+    CapMesh cm = (*capFn)(loopPts, pieceDir);
+    if (!cm.ok) { res.error = cm.error.empty() ? "não foi possível montar a tampa" : cm.error; return res; }
+    cap = std::move(cm.tris);
+    capExtra = std::move(cm.extra);
+  }
+  if (!capFn) try {
     auto tr = manifold::TriangulateIdx(polys);
     if (tr.size() == K - 2) for (auto& t : tr) cap.push_back({(uint32_t)t[0], (uint32_t)t[1], (uint32_t)t[2]});
   } catch (...) {}
@@ -223,9 +242,17 @@ SurfaceCut::Cut SurfaceCut::cut(std::vector<PathNode> nodes) const {
   // triângulos da tampa seguem o sentido do contorno; A precisa do sentido oposto ao da sua borda
   uint32_t cA = (uint32_t)pos.size();
   if (useCenter) { pos.push_back(vec3(cen)); pos.push_back(vec3(cen)); }
+  uint32_t eA = (uint32_t)pos.size(), nE = (uint32_t)capExtra.size();
+  for (auto& q : capExtra) pos.push_back(q);  // cópia da peça A
+  for (auto& q : capExtra) pos.push_back(q);  // cópia da peça B
   for (auto& t : cap) {
     uint32_t A3[3], B3[3];
     for (int j = 0; j < 3; ++j) {
+      if (capFn) {
+        A3[j] = t[j] < K ? nv + t[j] : eA + (t[j] - (uint32_t)K);
+        B3[j] = t[j] < K ? nv + (uint32_t)K + t[j] : eA + nE + (t[j] - (uint32_t)K);
+        continue;
+      }
       A3[j] = t[j] == K ? cA : nv + t[j];
       B3[j] = t[j] == K ? cA + 1 : nv + (uint32_t)K + t[j];
     }
@@ -236,6 +263,13 @@ SurfaceCut::Cut SurfaceCut::cut(std::vector<PathNode> nodes) const {
       ia.insert(ia.end(), {A3[0], A3[1], A3[2]});
       ib.insert(ib.end(), {B3[0], B3[2], B3[1]});
     }
+  }
+  {  // tampa isolada (no sentido da peça) para a prévia
+    std::vector<uint32_t> ic;
+    size_t capStart = (small == 1 ? ia.size() : ib.size()) - cap.size() * 3;
+    const auto& src = small == 1 ? ia : ib;
+    ic.assign(src.begin() + capStart, src.end());
+    res.cap = compact(pos, ic);
   }
   Mesh A = compact(pos, ia), B = compact(pos, ib);
   if (small == 1) { res.piece = std::move(A); res.rest = std::move(B); }
@@ -374,7 +408,9 @@ SurfaceCut::Loop SurfaceCut::regionLoop(const std::vector<uint8_t>& sel) const {
   return out;
 }
 
-SurfaceCut::Cut surfaceLoopCut(const Mesh& m, const std::vector<vec3>& P) {
+SurfaceCut::Cut surfaceLoopCut(const Mesh& m, const std::vector<vec3>& P) { return surfaceLoopCutEx(m, P, nullptr); }
+
+SurfaceCut::Cut surfaceLoopCutEx(const Mesh& m, const std::vector<vec3>& P, const CapFn* capFn) {
   SurfaceCut::Cut res;
   if (P.size() < 3) { res.error = "coloque pelo menos 3 pontos sobre a malha"; return res; }
   float perim = 0;
@@ -391,7 +427,7 @@ SurfaceCut::Cut surfaceLoopCut(const Mesh& m, const std::vector<vec3>& P) {
   SurfaceCut sc(r);
   auto tr = sc.trace(P, T, true);
   if (!tr.ok) { res.error = tr.error; return res; }
-  return sc.cut(tr.nodes);
+  return sc.cut(tr.nodes, capFn);
 }
 
 SurfaceCut::Cut brushRegionCut(const Mesh& m, const std::vector<uint8_t>& sel) {

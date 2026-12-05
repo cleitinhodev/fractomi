@@ -12,6 +12,7 @@
 #include "core/FileNames.h"
 #include "core/Project.h"
 #include "core/IO.h"
+#include "core/LoopCut.h"
 #include "core/MeshOps.h"
 #include "core/Prims.h"
 #include "core/Sample.h"
@@ -148,6 +149,143 @@ int main() {
     }
     auto rc = surfaceLoopCut(doll, chest);
     CHECK(rc.ok && solid(rc.piece, "disco") && solid(rc.rest, "resto2"), "%s", rc.error.c_str());
+  }
+  std::printf("== contorno v1.3: prévia editável (loopcut)\n");
+  {
+    auto dp = share(doll);
+    Bvh bvh;
+    bvh.build(dp);
+    loopcut::Context ctx(dp);
+    vec3 c(22, 0, 82);
+    vec3 axis = vec3(glm::rotate(mat4(1), glm::radians(145.0f), vec3(0, 1, 0)) * glm::vec4(0, 0, 1, 0));
+    vec3 u = glm::normalize(glm::cross(axis, vec3(0, 1, 0))), v = glm::cross(axis, u);
+    // laço irregular com cantos agudos (zigue-zague forte em volta do braço) — falhava no corte antigo
+    std::vector<loopcut::Ctrl> zz;
+    for (int i = 0; i < 8; ++i) {
+      float a = i / 8.0f * 6.2831853f;
+      vec3 dir = u * std::cos(a) + v * std::sin(a), cc = c + axis * (8.0f + (i % 2 ? 9.0f : -7.0f));
+      Hit h;
+      if (bvh.raycast(cc + dir * 12.0f, -dir, h, 12.0f)) zz.push_back({h.p, h.tri});
+    }
+    // estrela aguda no peito — também falhava
+    std::vector<loopcut::Ctrl> star;
+    for (int i = 0; i < 14; ++i) {
+      float a = i / 14.0f * 6.2831853f, r = i % 2 ? 2.5f : 15.0f;
+      Hit h;
+      if (bvh.raycast(vec3(r * std::cos(a), -60, 72 + r * std::sin(a)), vec3(0, 1, 0), h)) star.push_back({h.p, h.tri});
+    }
+    CHECK(zz.size() == 8 && star.size() >= 13, "pontos dos laços %zu %zu", zz.size(), star.size());
+    auto raw = [](const std::vector<loopcut::Ctrl>& q) { std::vector<vec3> P; for (auto& x : q) P.push_back(x.p); return P; };
+    auto oldZ = surfaceLoopCut(doll, raw(zz));
+    auto oldS = surfaceLoopCut(doll, raw(star));
+    std::printf("  antigo: zigue-zague=%d (%s) estrela=%d (%s)\n", oldZ.ok, oldZ.error.c_str(), oldS.ok, oldS.error.c_str());
+    CHECK(!oldZ.ok || !oldS.ok, "caso de regressão: o corte antigo (retas) falhava em pelo menos um laço agudo");
+    auto good = [&](const loopcut::Result& r, const char* nm, bool vol = true) {
+      CHECK(r.ok, "%s: %s | %s", nm, r.error.c_str(), r.hint.c_str());
+      if (!r.ok) return;
+      CHECK(r.pieceSolid && r.restSolid, "%s: partes fechadas", nm);
+      std::string e1, e2;
+      CHECK(boolean::isSolid(r.piece, &e1) && boolean::isSolid(r.rest, &e2), "%s: sólidas p/ booleanas %s %s", nm, e1.c_str(), e2.c_str());
+      if (vol) CHECK(std::abs(r.piece.volume() + r.rest.volume() - dvol) < dvol * 3e-3, "%s: volume conservado %.1f+%.1f vs %.1f", nm, r.piece.volume(), r.rest.volume(), dvol);
+    };
+    loopcut::Params pr;  // padrão: pela superfície
+    double t0 = now();
+    auto rz = loopcut::compute(ctx, zz, pr);
+    std::printf("  zigue-zague pela superfície em %.0f ms\n", (now() - t0) * 1000);
+    good(rz, "zigue-zague (novo)");
+    if (rz.ok) CHECK(rz.piece.volume() < rz.rest.volume() * 0.1, "recorte é a mão/antebraço");
+    good(loopcut::compute(ctx, star, pr), "estrela aguda (novo)");
+    // caminho reto = comportamento antigo intacto
+    std::vector<vec3> ring;
+    std::vector<loopcut::Ctrl> ringC;
+    for (int i = 0; i < 12; ++i) {
+      float a = i / 12.0f * 6.2831853f;
+      vec3 dir = u * std::cos(a) + v * std::sin(a);
+      Hit h;
+      if (bvh.raycast(c + axis * 8.0f + dir * 9.0f, -dir, h, 9.0f)) ringC.push_back({h.p, h.tri});
+    }
+    loopcut::Params ps; ps.path = loopcut::Path::Straight;
+    auto rs = loopcut::compute(ctx, ringC, ps);
+    auto ro = surfaceLoopCut(doll, raw(ringC));
+    good(rs, "reto");
+    CHECK(rs.ok && ro.ok && std::abs(rs.piece.volume() - ro.piece.volume()) < 1e-3, "reto = corte antigo (mesmo volume)");
+    // molde (spline) + suavização
+    loopcut::Params pm; pm.path = loopcut::Path::Smooth; pm.smooth = 0.8f;
+    good(loopcut::compute(ctx, zz, pm), "molde suave");
+    // tampas: abaulada para fora/dentro e seguindo os pontos
+    loopcut::Params pd; pd.cap = loopcut::Cap::Dome; pd.bulge = 0.35f;
+    auto rFlat = loopcut::compute(ctx, ringC, pr);
+    auto rOut = loopcut::compute(ctx, ringC, pd);
+    pd.bulge = -0.35f;
+    auto rIn = loopcut::compute(ctx, ringC, pd);
+    good(rOut, "domo +"); good(rIn, "domo −");
+    if (rFlat.ok && rOut.ok && rIn.ok)
+      CHECK(rOut.piece.volume() > rFlat.piece.volume() && rIn.piece.volume() < rFlat.piece.volume(), "bojo muda o volume no sentido certo %.1f < %.1f < %.1f",
+            rIn.piece.volume(), rFlat.piece.volume(), rOut.piece.volume());
+    CHECK(rOut.ok && rOut.cutter.triCount() > 50, "prévia da tampa disponível");
+    pd.cap = loopcut::Cap::Follow; pd.bulge = 0;
+    good(loopcut::compute(ctx, zz, pd), "tampa seguindo pontos");
+    for (float b : {0.0f, 0.6f, -0.6f}) {
+      auto cm = loopcut::makeCap(raw(ringC), axis, b == 0 ? loopcut::Cap::Flat : loopcut::Cap::Dome, b);
+      CHECK(cm.ok && !cm.tris.empty(), "makeCap bojo %.1f", b);
+    }
+    // deslocamento (crescer/encolher)
+    loopcut::Params po; po.offset = 1.5f;
+    good(loopcut::compute(ctx, ringC, po), "deslocar +1.5");
+    po.offset = -1.5f;
+    good(loopcut::compute(ctx, ringC, po), "deslocar −1.5");
+    // atravessar tudo / até profundidade / folga / lado
+    loopcut::Params pt; pt.mode = loopcut::Mode::Through; pt.dir = vec3(0, -1, 0);
+    auto rt = loopcut::compute(ctx, star, pt);
+    good(rt, "atravessar tudo");
+    pt.flip = true;
+    auto rtf = loopcut::compute(ctx, star, pt);
+    good(rtf, "atravessar invertido");
+    if (rt.ok && rtf.ok) CHECK(std::abs(rt.piece.volume() - rtf.rest.volume()) < 1e-2, "inverter troca as partes");
+    pt.flip = false; pt.kerf = 0.4f;
+    auto rk = loopcut::compute(ctx, star, pt);
+    good(rk, "folga 0.4", false);
+    if (rk.ok && rt.ok) CHECK(rk.piece.volume() + rk.rest.volume() < rt.piece.volume() + rt.rest.volume() - 1e-3, "folga remove material");
+    loopcut::Params pp; pp.mode = loopcut::Mode::Depth; pp.depth = 6; pp.dir = vec3(0, -1, 0);
+    auto rd = loopcut::compute(ctx, star, pp);
+    good(rd, "até profundidade 6");
+    if (rd.ok && rt.ok) CHECK(rd.piece.volume() < rt.piece.volume(), "profundidade < atravessar");
+    pp.bulge = 0.4f;
+    good(loopcut::compute(ctx, star, pp), "profundidade com fundo abaulado");
+    // linha aberta: faca curva que atravessa a peça
+    std::vector<loopcut::Ctrl> line;
+    for (int i = 0; i < 5; ++i) { Hit h; if (bvh.raycast(vec3(-12 + i * 6, -60, 60 + (i % 2) * 6), vec3(0, 1, 0), h)) line.push_back({h.p, h.tri}); }
+    loopcut::Params pl; pl.closed = false; pl.mode = loopcut::Mode::Through;
+    good(loopcut::compute(ctx, line, pl), "linha aberta atravessando");
+    pl.mode = loopcut::Mode::Surface;
+    auto rl = loopcut::compute(ctx, line, pl);
+    CHECK(!rl.ok && !rl.hint.empty(), "linha aberta na superfície explica o motivo");
+    // laço em 8: sem desembaraçar acusa o trecho; com desembaraçar corta
+    std::vector<loopcut::Ctrl> eight;
+    for (int i = 0; i < 12; ++i) {
+      float a = i / 12.0f * 6.2831853f;
+      Hit h;
+      if (bvh.raycast(vec3(10 * std::sin(a), -60, 72 + 6 * std::sin(2 * a)), vec3(0, 1, 0), h)) eight.push_back({h.p, h.tri});
+    }
+    loopcut::Params pu; pu.untangle = false;
+    auto r8 = loopcut::compute(ctx, eight, pu);
+    CHECK(!r8.ok && !r8.path.badSegs.empty() && !r8.path.marks.empty() && !r8.hint.empty(), "cruzamento destacado com dica");
+    pu.untangle = true;
+    auto r9 = loopcut::compute(ctx, eight, pu);
+    good(r9, "laço em 8 desembaraçado");
+    CHECK(r9.path.untangled > 0, "desembaraçou");
+    // espelho (simetria em X): braço esquerdo
+    auto mir = loopcut::mirrored(ctx, ringC, 0, 0.0f);
+    CHECK(mir.size() == ringC.size(), "espelho mantém os pontos");
+    auto rm = loopcut::compute(ctx, mir, pr);
+    good(rm, "espelhado");
+    if (rm.ok && rFlat.ok) CHECK(std::abs(rm.piece.volume() - rFlat.piece.volume()) < rFlat.piece.volume() * 0.1, "espelho ≈ mesmo volume");
+    CHECK(!loopcut::hintFor("o contorno cruza a mesma aresta duas vezes", pr).empty(), "dica para erro");
+    // caminho: pela superfície fica colado à malha
+    auto path = loopcut::buildPath(ctx, zz, pr);
+    float maxd = 0;
+    for (auto& q : path.pts) { vec3 sp; ctx.closest(q, 5, &sp); maxd = std::max(maxd, glm::distance(sp, q)); }
+    CHECK(path.ok && maxd < 1e-3f, "caminho na superfície (desvio %.5f)", maxd);
   }
   std::printf("== pincel (região pintada)\n");
   {
