@@ -1,6 +1,8 @@
 #include "core/LoopCut.h"
 #include <manifold/polygon.h>
 #include <algorithm>
+#include <array>
+#include <functional>
 #include <cmath>
 #include <queue>
 #include <unordered_set>
@@ -749,6 +751,339 @@ Mesh ribbon(const std::vector<glm::dvec2>& pl, bool closed, const mat4& F, doubl
 }
 }  // namespace
 
+// =====================================================================  fenda (v1.5)
+namespace {
+// sólido extrudado de um contorno 2D (triangulado) com alturas por vértice; F = referencial (z = direção do corte)
+struct Outline {
+  std::vector<glm::dvec2> v;
+  std::vector<double> z;
+  std::vector<std::array<int, 3>> tri;
+  std::vector<std::vector<int>> loops;
+  int add(glm::dvec2 p, double zz) { v.push_back(p); z.push_back(zz); return int(v.size()) - 1; }
+};
+double loopArea(const Outline& o, const std::vector<int>& L) {
+  double a = 0;
+  for (size_t i = 0; i < L.size(); ++i) {
+    const auto &p = o.v[size_t(L[i])], &q = o.v[size_t(L[(i + 1) % L.size()])];
+    a += p.x * q.y - q.x * p.y;
+  }
+  return a * 0.5;
+}
+Mesh extrude(Outline o, const mat4& F, const std::function<double(double)>& top, const std::function<double(double)>& bot) {
+  Mesh m;
+  for (size_t i = 0; i < o.v.size(); ++i) {
+    m.V.push_back(vec3(F * glm::vec4(float(o.v[i].x), float(o.v[i].y), float(top(o.z[i])), 1)));
+    m.V.push_back(vec3(F * glm::vec4(float(o.v[i].x), float(o.v[i].y), float(bot(o.z[i])), 1)));
+  }
+  for (auto t : o.tri) {
+    const auto &a = o.v[size_t(t[0])], &b = o.v[size_t(t[1])], &c = o.v[size_t(t[2])];
+    double ar = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+    if (std::abs(ar) < 1e-14) continue;
+    if (ar < 0) std::swap(t[1], t[2]);
+    m.F.insert(m.F.end(), {uint32_t(2 * t[0]), uint32_t(2 * t[1]), uint32_t(2 * t[2])});
+    m.F.insert(m.F.end(), {uint32_t(2 * t[2] + 1), uint32_t(2 * t[1] + 1), uint32_t(2 * t[0] + 1)});
+  }
+  // contorno externo anti-horário, furos horário
+  size_t outer = 0;
+  for (size_t k = 1; k < o.loops.size(); ++k)
+    if (std::abs(loopArea(o, o.loops[k])) > std::abs(loopArea(o, o.loops[outer]))) outer = k;
+  for (size_t k = 0; k < o.loops.size(); ++k) {
+    auto L = o.loops[k];
+    double a = loopArea(o, L);
+    if ((k == outer) != (a > 0)) std::reverse(L.begin(), L.end());
+    for (size_t i = 0; i < L.size(); ++i) {
+      uint32_t ta = uint32_t(2 * L[i]), tb = uint32_t(2 * L[(i + 1) % L.size()]);
+      m.F.insert(m.F.end(), {ta, ta + 1, tb + 1, ta, tb + 1, tb});
+    }
+  }
+  return m;
+}
+// normais 2D com esquadro limitado
+std::vector<glm::dvec2> normals2D(const std::vector<glm::dvec2>& pl, bool closed) {
+  size_t n = pl.size();
+  std::vector<glm::dvec2> N(n, glm::dvec2(0, 1));
+  auto segN = [&](size_t a, size_t b) {
+    glm::dvec2 t = pl[b] - pl[a];
+    double l = glm::length(t);
+    return l > 1e-12 ? glm::dvec2(-t.y, t.x) / l : glm::dvec2(0);
+  };
+  for (size_t i = 0; i < n; ++i) {
+    glm::dvec2 a(0), b(0);
+    if (i > 0 || closed) a = segN((i + n - 1) % n, i);
+    if (i + 1 < n || closed) b = segN(i, (i + 1) % n);
+    glm::dvec2 m = a + b;
+    if (glm::length(m) < 1e-9) m = glm::length(b) > 0 ? b : a;
+    if (glm::length(m) < 1e-9) continue;
+    m = glm::normalize(m);
+    double c = glm::length(b) > 0 ? glm::dot(m, b) : 1.0;
+    N[i] = m / std::max(0.5, c);
+  }
+  return N;
+}
+// apara (m > 0) ou estende (m < 0) uma ponta da polilinha
+void trimFront(std::vector<glm::dvec2>& pl, std::vector<double>& z, double m) {
+  if (pl.size() < 2 || std::abs(m) < 1e-9) return;
+  if (m < 0) {
+    glm::dvec2 t = pl[0] - pl[1];
+    if (glm::length(t) < 1e-12) return;
+    pl.insert(pl.begin(), pl[0] + glm::normalize(t) * (-m));
+    z.insert(z.begin(), z[0]);
+    return;
+  }
+  while (pl.size() >= 2) {
+    double l = glm::length(pl[1] - pl[0]);
+    if (l > m) {
+      double f = m / l;
+      pl[0] = glm::mix(pl[0], pl[1], f);
+      z[0] = z[0] + (z[1] - z[0]) * f;
+      return;
+    }
+    m -= l;
+    pl.erase(pl.begin());
+    z.erase(z.begin());
+  }
+}
+void trimBack(std::vector<glm::dvec2>& pl, std::vector<double>& z, double m) {
+  std::reverse(pl.begin(), pl.end());
+  std::reverse(z.begin(), z.end());
+  trimFront(pl, z, m);
+  std::reverse(pl.begin(), pl.end());
+  std::reverse(z.begin(), z.end());
+}
+Mesh slabMesh(const std::vector<glm::dvec2>& pl, const std::vector<double>& zs, bool closed, double h, bool round, const mat4& F,
+              const std::function<double(double)>& top, const std::function<double(double)>& bot) {
+  Outline o;
+  size_t n = pl.size();
+  auto N = normals2D(pl, closed);
+  if (closed) {
+    std::vector<int> O(n), I(n);
+    for (size_t i = 0; i < n; ++i) {
+      O[i] = o.add(pl[i] + N[i] * h, zs[i]);
+      I[i] = o.add(pl[i] - N[i] * h, zs[i]);
+    }
+    for (size_t i = 0; i < n; ++i) {
+      size_t j = (i + 1) % n;
+      o.tri.push_back({O[i], I[i], I[j]});
+      o.tri.push_back({O[i], I[j], O[j]});
+    }
+    o.loops = {O, I};
+    std::reverse(o.loops[1].begin(), o.loops[1].end());
+    return extrude(o, F, top, bot);
+  }
+  std::vector<int> L(n), M(n), R(n);
+  for (size_t i = 0; i < n; ++i) {
+    L[i] = o.add(pl[i] + N[i] * h, zs[i]);
+    M[i] = o.add(pl[i], zs[i]);
+    R[i] = o.add(pl[i] - N[i] * h, zs[i]);
+  }
+  for (size_t i = 0; i + 1 < n; ++i) {
+    o.tri.push_back({L[i], M[i], M[i + 1]});
+    o.tri.push_back({L[i], M[i + 1], L[i + 1]});
+    o.tri.push_back({M[i], R[i], R[i + 1]});
+    o.tri.push_back({M[i], R[i + 1], M[i + 1]});
+  }
+  auto arc = [&](size_t i, glm::dvec2 fwd, int from, int to) {  // meia-volta de "from" até "to" passando por fwd
+    std::vector<int> pts;
+    glm::dvec2 a = o.v[size_t(from)] - pl[i];
+    double r = glm::length(a);
+    if (r < 1e-12) return pts;
+    a /= r;
+    const int K = 8;
+    for (int k = 1; k < K; ++k) {
+      double t = k * 3.14159265358979 / K;
+      pts.push_back(o.add(pl[i] + (a * std::cos(t) + fwd * std::sin(t)) * r, zs[i]));
+    }
+    int prev = from;
+    for (int q : pts) { o.tri.push_back({M[i], prev, q}); prev = q; }
+    o.tri.push_back({M[i], prev, to});
+    return pts;
+  };
+  glm::dvec2 te = glm::normalize(pl[n - 1] - pl[n - 2]), ts = glm::normalize(pl[0] - pl[1]);
+  std::vector<int> B;
+  for (size_t i = 0; i < n; ++i) B.push_back(L[i]);
+  if (round) { auto a = arc(n - 1, te, L[n - 1], R[n - 1]); B.insert(B.end(), a.begin(), a.end()); }
+  else B.push_back(M[n - 1]);
+  for (size_t i = n; i-- > 0;) B.push_back(R[i]);
+  if (round) { auto a = arc(0, ts, R[0], L[0]); B.insert(B.end(), a.begin(), a.end()); }
+  else B.push_back(M[0]);
+  o.loops = {B};
+  return extrude(o, F, top, bot);
+}
+Mesh cylinderAt(glm::dvec2 c, double z, double r, const mat4& F, const std::function<double(double)>& top,
+                const std::function<double(double)>& bot) {
+  Outline o;
+  int ci = o.add(c, z);
+  std::vector<int> ring;
+  const int K = 20;
+  for (int k = 0; k < K; ++k) {
+    double t = k * 6.28318530717958 / K;
+    ring.push_back(o.add(c + glm::dvec2(std::cos(t), std::sin(t)) * r, z));
+  }
+  for (int k = 0; k < K; ++k) o.tri.push_back({ci, ring[size_t(k)], ring[size_t((k + 1) % K)]});
+  o.loops = {ring};
+  return extrude(o, F, top, bot);
+}
+}  // namespace
+
+static Result slitCut(const Context& ctx, const std::vector<Ctrl>& c, const Params& p, Result res) {
+  const Mesh& M = ctx.mesh();
+  res.slit = true;
+  bool depthMode = p.mode == Mode::Depth;
+  vec3 d = glm::length(p.dir) > 1e-6f ? glm::normalize(p.dir) : res.path.normal;
+  vec3 an(0);
+  for (auto& q : c)
+    if (q.tri >= 0 && size_t(q.tri) < M.triCount()) an += M.faceNormal(size_t(q.tri));
+  if (depthMode && glm::dot(an, d) < 0) d = -d;  // d aponta para fora da superfície
+  mat4 F = frameZ(res.path.center, d), inv = glm::inverse(F);
+  std::vector<glm::dvec2> pl;
+  std::vector<double> zs;
+  for (auto& q : res.path.pts) {
+    vec3 l = vec3(inv * glm::vec4(q, 1));
+    pl.push_back({l.x, l.y});
+    zs.push_back(l.z);
+  }
+  bool closed = p.closed;
+  double mA = p.slitMarginA, mB = p.slitMarginB;
+  if (closed && (mA > 1e-6 || mB > 1e-6)) {  // laço com margem: abre uma ponte em volta do 1º ponto
+    pl.push_back(pl.front());
+    zs.push_back(zs.front());
+    closed = false;
+    mA = std::max(0.0, mA);
+    mB = std::max(0.0, mB);
+  }
+  if (!closed) {
+    trimFront(pl, zs, mA);
+    trimBack(pl, zs, mB);
+  }
+  // remove pontos coincidentes
+  for (size_t i = 1; i < pl.size();)
+    if (glm::length(pl[i] - pl[i - 1]) < 1e-6) { pl.erase(pl.begin() + long(i)); zs.erase(zs.begin() + long(i)); }
+    else ++i;
+  if (pl.size() < 2 || (closed && pl.size() < 3)) {
+    res.error = "a fenda ficou curta demais (as margens são maiores que o contorno)";
+    res.hint = "Diminua a margem no início/fim.";
+    return res;
+  }
+  double h = std::max(0.025, double(p.slitGap) * 0.5);
+  double pmin = 1e30, pmax = -1e30;
+  AABB bb = M.bbox();
+  for (int k = 0; k < 8; ++k) {
+    vec3 corner((k & 1) ? bb.hi.x : bb.lo.x, (k & 2) ? bb.hi.y : bb.lo.y, (k & 4) ? bb.hi.z : bb.lo.z);
+    double z = (inv * glm::vec4(corner, 1)).z;
+    pmin = std::min(pmin, z);
+    pmax = std::max(pmax, z);
+  }
+  double margin = std::max(1.0, double(bb.diag()) * 0.02);
+  double topA = std::max(0.5, double(ctx.avgEdge()) * 1.5);
+  float depth = std::max(0.05f, p.depth);
+  std::function<double(double)> top, bot;
+  if (depthMode) {
+    top = [topA](double z) { return z + topA; };
+    bot = [depth](double z) { return z - depth; };
+  } else {
+    top = [pmax, margin](double) { return pmax + margin; };
+    bot = [pmin, margin](double) { return pmin - margin; };
+  }
+  Mesh slab = slabMesh(pl, zs, closed, h, p.slitRound, F, top, bot);
+  std::vector<Mesh> extra;
+  if (!closed && p.slitRound && p.slitRelief > h + 1e-4) {  // alívio nas pontas que ficam dentro da peça
+    if (mA >= 0) extra.push_back(cylinderAt(pl.front(), zs.front(), p.slitRelief, F, top, bot));
+    if (mB >= 0) extra.push_back(cylinderAt(pl.back(), zs.back(), p.slitRelief, F, top, bot));
+  }
+  Mesh cutter = slab;
+  if (!extra.empty()) {
+    std::vector<const Mesh*> all = {&slab};
+    for (auto& e : extra) all.push_back(&e);
+    auto u = boolean::unionAll(all);
+    if (u.ok && !u.mesh.empty()) cutter = std::move(u.mesh);
+  }
+  auto s = boolean::split(M, cutter, false);
+  if (!s.ok) {
+    res.error = s.error.empty() ? "a booleana da fenda falhou" : s.error;
+    res.hint = "Aumente a folga da fenda, suavize o contorno ou troque a direção.";
+    return res;
+  }
+  if (s.a.empty()) {
+    res.error = "a fenda não pega nada da peça";
+    res.hint = hintFor("nada", p);
+    return res;
+  }
+  auto fix = [&](Mesh& m, bool& solid) {
+    Mesh w = weld(m.V, m.F);
+    if (check(w).watertight || !check(m).watertight) m = std::move(w);
+    solid = check(m).watertight;
+    if (!solid) {
+      Mesh sp = splitNonManifold(m);
+      if (check(sp).watertight) { m = std::move(sp); solid = true; }
+    }
+    if (!solid) {
+      int nfill = 0;
+      Mesh f = fixOrientation(fillHoles(m, &nfill));
+      if (check(f).watertight) { m = std::move(f); solid = true; res.notes.push_back("malha da fenda fechada automaticamente"); }
+    }
+  };
+  fix(s.a, res.pieceSolid);
+  fix(s.b, res.restSolid);
+  res.compBefore = int(components(M));
+  res.compAfter = int(components(s.b));
+  res.separates = res.compAfter > res.compBefore;
+  if (res.separates)
+    res.notes.push_back("a fenda separa a peça em " + std::to_string(res.compAfter) + " partes" +
+                        (p.keepJoined ? " — reduza a profundidade/aumente as margens (ou use o corte normal)" : ""));
+  res.cutter = std::move(cutter);
+  res.piece = std::move(s.a);
+  res.rest = std::move(s.b);
+  res.ok = true;
+  return res;
+}
+
+FitResult fitJoined(const Context& ctx, const std::vector<Ctrl>& c, const Params& p) {
+  FitResult F;
+  F.params = p;
+  F.result = compute(ctx, c, p);
+  if (!F.result.ok) { F.note = F.result.error; return F; }
+  if (!F.result.separates) { F.ok = true; F.note = "a fenda já mantém a peça unida"; return F; }
+  // 1) profundidade
+  Params q = p;
+  vec3 d = glm::length(p.dir) > 1e-6f ? glm::normalize(p.dir) : F.result.path.normal;
+  AABB bb = ctx.mesh().bbox();
+  float ext = 0;
+  for (int k = 0; k < 8; ++k) {
+    vec3 corner((k & 1) ? bb.hi.x : bb.lo.x, (k & 2) ? bb.hi.y : bb.lo.y, (k & 4) ? bb.hi.z : bb.lo.z);
+    ext = std::max(ext, std::abs(glm::dot(corner - bb.center(), d)) * 2.0f);
+  }
+  if (q.mode != Mode::Depth) { q.mode = Mode::Depth; q.depth = ext * 0.6f; }
+  else q.depth *= 0.75f;
+  for (int it = 0; it < 9; ++it) {
+    Result r = compute(ctx, c, q);
+    if (r.ok && !r.separates) {
+      F.ok = true; F.params = q; F.result = std::move(r);
+      char b[96];
+      std::snprintf(b, sizeof b, "profundidade reduzida para %.1f mm", q.depth);
+      F.note = b;
+      return F;
+    }
+    q.depth *= 0.72f;
+  }
+  // 2) margens nas pontas
+  float L = length(F.result.path.pts, p.closed);
+  for (int k = 1; k <= 5; ++k) {
+    q = p;
+    q.slitMarginA = std::max(0.0f, p.slitMarginA) + L * 0.07f * k;
+    q.slitMarginB = std::max(0.0f, p.slitMarginB) + L * 0.07f * k;
+    Result r = compute(ctx, c, q);
+    if (r.ok && !r.separates) {
+      F.ok = true; F.params = q; F.result = std::move(r);
+      char b[96];
+      std::snprintf(b, sizeof b, "margens aumentadas para %.1f mm", q.slitMarginA);
+      F.note = b;
+      return F;
+    }
+  }
+  F.note = "não consegui manter a peça unida com esta fenda — use o corte normal ou mude o contorno";
+  return F;
+}
+
 // =====================================================================  cálculo completo
 Result compute(const Context& ctx, const std::vector<Ctrl>& c, const Params& p) {
   Result res;
@@ -759,6 +1094,7 @@ Result compute(const Context& ctx, const std::vector<Ctrl>& c, const Params& p) 
     res.hint = res.path.hint.empty() ? hintFor(res.error, p) : res.path.hint;
     return res;
   }
+  if (p.slit) return slitCut(ctx, c, p, std::move(res));
   auto finish = [&](Mesh a, Mesh b) {
     if (p.flip) std::swap(a, b);
     auto fix = [&](Mesh& m, bool& solid, const char* nm) {
@@ -1091,6 +1427,19 @@ ManyResult computeMany(const Context& ctx, const std::vector<Job>& jobs, const s
     if (!r.ok) {
       allOk = false;
       if (R.error.empty()) R.error = nameOf(k) + ": " + r.error;
+      R.per[k] = std::move(r);
+      continue;
+    }
+    if (J.params.slit) {  // fenda: a parte continua uma só (com a fenda); o material removido vai para a prévia
+      if (r.separates && J.params.keepJoined) {
+        allOk = false;
+        if (R.error.empty()) R.error = nameOf(k) + ": a fenda separaria a peça (" + std::to_string(r.compAfter) + " partes)";
+      }
+      R.slabs.push_back({r.piece, int(k)});
+      Work& T2 = W[size_t(target)];
+      T2.mesh = share(r.rest);
+      T2.cx.reset();
+      T2.original = false;
       R.per[k] = std::move(r);
       continue;
     }

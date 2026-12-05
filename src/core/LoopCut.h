@@ -39,6 +39,13 @@ struct Params {
   Keep keep = Keep::Both;
   bool untangle = true;         // desfaz cruzamentos do laço automaticamente
   vec3 dir{0};                  // direção do corte p/ atravessar/profundidade/linha (0 = normal do contorno)
+  // fenda (v1.5): remove uma lâmina fina ao longo da superfície de corte, sem separar a peça
+  bool slit = false;
+  float slitGap = 0.2f;         // mm: espessura da fenda (folga para impressão)
+  float slitMarginA = 0, slitMarginB = 0;  // mm: para antes do início/fim (negativo = passa da ponta)
+  bool slitRound = true;        // pontas arredondadas + alívio
+  float slitRelief = 0.6f;      // mm: raio do furo de alívio nas pontas (0 = só arredondar)
+  bool keepJoined = true;       // garantir que a peça continue inteira
 };
 
 /// Estruturas de consulta sobre a malha (construir uma vez por peça; só leitura, pode ser usada em threads)
@@ -85,6 +92,9 @@ struct Result {
   std::string error, hint;      // por que não dá para cortar e o que fazer
   std::vector<std::string> notes;  // avisos (malha fechada automaticamente, tampa atravessa a peça…)
   bool pieceSolid = false, restSolid = false;
+  // fenda: piece = material removido (prévia), rest = peça com a fenda
+  bool slit = false, separates = false;
+  int compBefore = 0, compAfter = 0;
 };
 /// Calcula exatamente o que "Recortar" vai aplicar
 Result compute(const Context& ctx, const std::vector<Ctrl>& c, const Params& p);
@@ -103,6 +113,7 @@ struct ManyResult {
   bool ok = false;              // todos os jobs cortaram
   std::vector<Part> parts;      // peças finais (resto(s) primeiro, depois recortes na ordem dos jobs)
   std::vector<Part> dropped;    // partes descartadas por "O que manter" (a prévia ainda mostra)
+  std::vector<Part> slabs;      // material removido pelas fendas (prévia), from = job
   std::vector<Result> per;      // resultado de cada job (mesma ordem de jobs)
   std::vector<std::vector<std::string>> overlap;  // avisos de sobreposição por job
   std::string error;            // primeiro erro ("Contorno N: …")
@@ -114,6 +125,14 @@ ManyResult computeMany(const Context& ctx, const std::vector<Job>& jobs, const s
 CapMesh makeCap(const std::vector<vec3>& loop, const vec3& pieceDir, Cap cap, float bulge);
 /// Sugestão em português para uma mensagem de erro de corte
 std::string hintFor(const std::string& error, const Params& p);
+/// Fenda que separaria a peça: reduz a profundidade (ou aumenta as margens) até ficar unida
+struct FitResult {
+  bool ok = false;
+  Params params;
+  Result result;
+  std::string note;
+};
+FitResult fitJoined(const Context& ctx, const std::vector<Ctrl>& c, const Params& p);
 /// Espelha os pontos no plano (eixo 0/1/2, coordenada c) e os recoloca sobre a superfície
 std::vector<Ctrl> mirrored(const Context& ctx, const std::vector<Ctrl>& c, int axis, float coord);
 }  // namespace r3d::loopcut

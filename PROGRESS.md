@@ -114,3 +114,10 @@ Regras: trabalhar só neste branch; não mexer em main, v1.1.0, v1.2.0, tags/rel
 - [x] testes finais: Linux núcleo 329 ok / GUI 138 ok; wine núcleo 329 ok / GUI 138 ok / abre (rc 124); 0 falhas
 - [x] zip Fractomi-1.4.0-Windows-x64.zip + SHA256SUMS; capturas em fractomi-entrega/v1.4.0/capturas
 - [x] pre-release v1.4.0 (branch v1.4.0)
+
+## v1.5.0 — painel redimensionável + Fenda (branch v1.5.0)
+- causa do painel "empurrado": dicas da barra de status (QHBoxLayout) aumentam a largura mínima da janela com vários contornos → a janela passa da tela
+- [x] núcleo: fenda (`Params::slit`, lâmina de folga ajustável, margens/ponte, ponta arredondada + alívio, atravessar/profundidade, `separates`, `fitJoined`, computeMany com `slabs`) + 15 testes
+- [ ] painel: barra de dicas sem largura mínima, divisórias arrastáveis (esq./dir.) com largura salva, teste GUI
+- [ ] fenda na interface: tipo por contorno, prévia da lâmina, manter unido (reduzir/usar corte normal), aplicar na mesma peça, editável depois de aplicar, desfazer restaura contornos
+- [ ] ajuda, README, LEIA-ME, 1.5.0, release

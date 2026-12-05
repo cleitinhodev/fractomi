@@ -368,6 +368,100 @@ int main() {
     auto dd = loopcut::computeMany(ctx, {{armR, pi, 0}, {armR2, pA, 1}});
     CHECK(!dd.ok && !dd.per[1].ok && !dd.per[1].hint.empty(), "contorno em parte descartada: motivo + dica (%s)", dd.per.size() > 1 ? dd.per[1].error.c_str() : "");
   }
+  std::printf("== v1.5: fenda (recorte sem separar)\n");
+  {
+    auto box = [](vec3 lo, vec3 hi) {
+      Mesh m;
+      for (int k = 0; k < 8; ++k) m.V.push_back(vec3((k & 1) ? hi.x : lo.x, (k & 2) ? hi.y : lo.y, (k & 4) ? hi.z : lo.z));
+      m.F = {0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5};
+      return subdivide(subdivide(m, false), false);
+    };
+    auto ctrlsAt = [](const loopcut::Context& cx, const std::vector<vec3>& P) {
+      std::vector<loopcut::Ctrl> c;
+      for (auto& q : P) {
+        vec3 sp;
+        int t = cx.closest(q, 2.0f, &sp);
+        if (t >= 0) c.push_back({sp, t});
+      }
+      return c;
+    };
+    // a) "braços colados": dois blocos encostados (viram um sólido); fenda entre eles até perto do ombro
+    Mesh A = box(vec3(0, 0, 0), vec3(10, 10, 40)), B = box(vec3(10, 0, 0), vec3(20, 10, 40));
+    auto U = boolean::unionAll({&A, &B});
+    CHECK(U.ok && components(U.mesh) == 1 && check(U.mesh).watertight, "braços encostados = 1 sólido");
+    auto up = share(U.mesh);
+    loopcut::Context cu(up);
+    auto c1 = ctrlsAt(cu, {vec3(10, 0, 1), vec3(10, 0, 10), vec3(10, 0, 19), vec3(10, 0, 28)});
+    loopcut::Params ps;
+    ps.slit = true; ps.closed = false; ps.mode = loopcut::Mode::Through; ps.dir = vec3(0, 1, 0);
+    ps.slitGap = 0.2f; ps.slitMarginA = -3; ps.slitRound = false; ps.path = loopcut::Path::Straight;
+    auto r1 = loopcut::compute(cu, c1, ps);
+    double v0 = U.mesh.volume(), dv1 = r1.ok ? v0 - r1.rest.volume() : 0;
+    std::printf("  braços: ok=%d %s | componentes %d→%d | removido %.1f mm³ (esperado ~56)\n", r1.ok, r1.error.c_str(), r1.compBefore, r1.compAfter, dv1);
+    CHECK(c1.size() == 4 && r1.ok && r1.slit && !r1.separates && r1.compAfter == 1, "fenda entre os braços: continua 1 peça");
+    CHECK(r1.ok && r1.restSolid && check(r1.rest).watertight, "peça com fenda fechada (faces dos dois lados tampadas)");
+    CHECK(r1.ok && std::abs(dv1 - 56.0) < 56.0 * 0.15, "volume removido ≈ área × folga (%.1f)", dv1);
+    CHECK(r1.ok && std::abs(r1.piece.volume() - dv1) < 1.0, "material removido = lâmina da prévia");
+    {  // o ponto no meio da fenda ficou vazio (as faces dos braços estão separadas)
+      Bvh bv;
+      bv.build(share(r1.rest));
+      Hit h1, h2;
+      bool a = bv.raycast(vec3(5, 5, 15), vec3(1, 0, 0), h1, 20);
+      bool b = bv.raycast(vec3(15, 5, 15), vec3(-1, 0, 0), h2, 20);
+      CHECK(a && b && h1.p.x < 10 && h2.p.x > 10 && h2.p.x - h1.p.x > 0.15f && h2.p.x - h1.p.x < 0.25f,
+            "faces individuais com folga de %.2f mm entre os braços", (a && b) ? h2.p.x - h1.p.x : -1.0f);
+    }
+    // b) "faca" que fatia metade da peça: a outra metade continua junta
+    Mesh K = box(vec3(0, 0, 0), vec3(40, 20, 20));
+    auto kp = share(K);
+    loopcut::Context ck(kp);
+    auto c2 = ctrlsAt(ck, {vec3(1, 10, 20), vec3(7, 10, 20), vec3(13, 10, 20), vec3(20, 10, 20)});
+    loopcut::Params pk = ps;
+    pk.dir = vec3(0, 0, 1);
+    auto r2 = loopcut::compute(ck, c2, pk);
+    double dv2 = r2.ok ? K.volume() - r2.rest.volume() : 0;
+    std::printf("  meia faca: ok=%d %s | removido %.1f mm³ (área 400 × 0.2 = 80)\n", r2.ok, r2.error.c_str(), dv2);
+    CHECK(r2.ok && !r2.separates && components(r2.rest) == 1 && check(r2.rest).watertight, "meia faca: peça continua inteira e fechada");
+    CHECK(r2.ok && std::abs(dv2 - 80.0) < 80.0 * 0.12, "meia faca: volume cai ≈ área × espessura (%.1f)", dv2);
+    // folga ajustável
+    loopcut::Params pk2 = pk;
+    pk2.slitGap = 0.5f;
+    auto r2b = loopcut::compute(ck, c2, pk2);
+    double dv2b = r2b.ok ? K.volume() - r2b.rest.volume() : 0;
+    CHECK(r2b.ok && std::abs(dv2b - 200.0) < 200.0 * 0.12, "folga da fenda 0,5 mm: remove %.1f mm³ (~200)", dv2b);
+    // ponta arredondada com alívio: remove um pouco mais e continua unida
+    loopcut::Params pk3 = pk;
+    pk3.slitRound = true; pk3.slitRelief = 1.0f;
+    auto r2c = loopcut::compute(ck, c2, pk3);
+    double dv2c = r2c.ok ? K.volume() - r2c.rest.volume() : 0;
+    CHECK(r2c.ok && !r2c.separates && check(r2c.rest).watertight && dv2c > dv2 + 20, "ponta arredondada com alívio (%.1f mm³)", dv2c);
+    // profundidade: só 6 mm a partir da superfície
+    loopcut::Params pk4 = pk;
+    pk4.mode = loopcut::Mode::Depth; pk4.depth = 6;
+    auto r2d = loopcut::compute(ck, c2, pk4);
+    double dv2d = r2d.ok ? K.volume() - r2d.rest.volume() : 0;
+    CHECK(r2d.ok && !r2d.separates && std::abs(dv2d - 0.2 * 20 * 6) < 0.2 * 20 * 6 * 0.2, "fenda até 6 mm de profundidade (%.1f mm³ ~24)", dv2d);
+    // c) faca inteira separaria: avisa e "manter unido" reduz até ficar inteira
+    auto c3 = ctrlsAt(ck, {vec3(1, 10, 20), vec3(20, 10, 20), vec3(39, 10, 20)});
+    loopcut::Params pf = pk;
+    pf.slitMarginB = -3;
+    auto r3 = loopcut::compute(ck, c3, pf);
+    CHECK(r3.ok && r3.separates && r3.compAfter == 2 && !r3.notes.empty(), "fenda de ponta a ponta: detecta que separaria (%d partes)", r3.compAfter);
+    auto mj = loopcut::computeMany(ck, {{c3, pf, 0}});
+    CHECK(!mj.ok && mj.error.find("separaria") != std::string::npos, "recortar bloqueado com “manter unido”: %s", mj.error.c_str());
+    auto fit = loopcut::fitJoined(ck, c3, pf);
+    std::printf("  manter unido: %s\n", fit.note.c_str());
+    CHECK(fit.ok && !fit.result.separates && components(fit.result.rest) == 1, "reduzir até ficar unido: %s", fit.note.c_str());
+    // d) fenda + corte normal juntos (um passo)
+    auto c4 = ctrlsAt(ck, {vec3(28, 4, 20), vec3(36, 4, 20), vec3(36, 16, 20), vec3(28, 16, 20)});
+    loopcut::Params pc;
+    pc.mode = loopcut::Mode::Through; pc.dir = vec3(0, 0, 1); pc.path = loopcut::Path::Straight;
+    auto mm = loopcut::computeMany(ck, {{c2, pk, 0}, {c4, pc, 1}});
+    double vt = 0;
+    for (auto& pt : mm.parts) vt += pt.mesh.volume();
+    CHECK(mm.ok && mm.parts.size() == 2 && mm.slabs.size() == 1 && std::abs(vt + dv2 - K.volume()) < 2.0,
+          "fenda + corte normal juntos: %zu peças, 1 lâmina, volume ok", mm.parts.size());
+  }
   std::printf("== pincel (região pintada)\n");
   {
     Mesh m = refineUniform(prims::box(vec3(40)), 3.0f);
