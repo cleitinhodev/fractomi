@@ -46,7 +46,8 @@ class MainWindow : public QMainWindow {
   Viewport* viewport() const { return vp_; }
   Tool* tool() const { return tool_; }
   Tool* toolByKey(const QString& k) const;
-  void setTool(const QString& key);
+  bool setTool(const QString& key);               // false = o usuário escolheu continuar na sessão da ferramenta atual
+  bool leaveSession();                            // pergunta antes de descartar a sessão (contornos); true = pode sair
   void setStatus(const QString& s);
   void toast(const QString& s, int kind = 0);
   bool busy() const { return busy_; }
@@ -126,6 +127,12 @@ class MainWindow : public QMainWindow {
   int groupSelection();                 // cria pasta com a seleção (Ctrl+G); devolve o id
   QScrollArea* panelScroll() const { return panelScroll_; }
   void resetPanelWidth(int which);  // 0 = esquerda, 2 = direita
+  void setLeftCollapsed(bool c, bool save = true);  // barra de ferramentas só com ícones
+  bool leftCollapsed() const { return leftCollapsed_; }
+  void restoreLeftState();
+  void revealInPanel(QWidget* w);   // rola o painel da direita até o widget
+  int leavePrompts_ = 0;            // vezes que a pergunta de sair da sessão apareceu (autoteste)
+  bool leaveAsk_ = false;           // autoteste: mostrar a pergunta de verdade (senão descarta direto)
   void resetPanelScroll();
   neon::Halo* toolHighlight() const { return toolHalo_; }
 
@@ -160,6 +167,11 @@ class MainWindow : public QMainWindow {
   QHBoxLayout* hintsLay_;
   class QSplitter* mainSplit_ = nullptr;  // esquerda | vista | direita (bordas arrastáveis)
   QWidget *leftBar_ = nullptr, *rightBar_ = nullptr;
+  class QToolButton* collapseBtn_ = nullptr;
+  class QToolButton* helpBtn_ = nullptr;
+  std::vector<QWidget*> leftSections_;
+  class QVBoxLayout* leftLay_ = nullptr;
+  bool leftCollapsed_ = false;
   QLabel *statusMsg_, *statusStats_;
   neon::Progress* progress_;
   neon::Halo *toolHalo_ = nullptr, *hoverHalo_ = nullptr;

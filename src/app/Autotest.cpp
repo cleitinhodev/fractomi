@@ -33,6 +33,9 @@
 #include <QTreeWidget>
 #include <QKeyEvent>
 #include <QListWidget>
+#include <ctime>
+#include <QThreadPool>
+#include <QMessageBox>
 #include <glm/gtx/euler_angles.hpp>
 
 using namespace r3d;
@@ -129,6 +132,19 @@ bool MainWindow::autotest(const QString& dir) {
     QPointF s;
     vp_->project(p, s);
     return s;
+  };
+  // v1.6: a prévia é manual — os testes antigos pedem a prévia (como o botão Prévia) quando ela está desatualizada
+  auto kickPrev = [&](ContourTool* t) {
+    if (!t || busy_ || t->computing_ || t->prevGen_ == t->gen_ || (t->debounce_ && t->debounce_->isActive())) return;
+    bool any = false;
+    for (auto& c : t->states()) any |= c.visible && ContourTool::ready(c);
+    if (any) t->requestPreview();
+    else {  // nada pronto: sem prévia (como na 1.5)
+      t->prevGen_ = t->gen_;
+      t->many_.reset();
+      t->prev_.reset();
+      t->gpuHas_ = false;
+    }
   };
   auto fresh = [&] {
     setTool("select");
@@ -1171,7 +1187,7 @@ bool MainWindow::autotest(const QString& dir) {
     auto waitPrev = [&] {
       QElapsedTimer w;
       w.start();
-      do pump(30);
+      do { pump(30); if (t->previewActive()) kickPrev(t); }
       while (t->previewActive() && (t->computing_ || (t->debounce_ && t->debounce_->isActive()) || t->prevGen_ != t->gen_ || !t->prev_) &&
              w.elapsed() < 60000);
       pump(250);
@@ -1444,7 +1460,7 @@ bool MainWindow::autotest(const QString& dir) {
     auto waitMany = [&] {
       QElapsedTimer w;
       w.start();
-      do pump(30);
+      do { pump(30); kickPrev(t); }
       while ((t->computing_ || (t->debounce_ && t->debounce_->isActive()) || t->prevGen_ != t->gen_) && w.elapsed() < 90000);
       pump(250);
       return t->many_ && t->prevGen_ == t->gen_;
@@ -1668,7 +1684,7 @@ bool MainWindow::autotest(const QString& dir) {
     auto waitMany = [&] {
       QElapsedTimer w;
       w.start();
-      do pump(30);
+      do { pump(30); kickPrev(t); }
       while ((busy_ || t->computing_ || (t->debounce_ && t->debounce_->isActive()) || t->prevGen_ != t->gen_) && w.elapsed() < 90000);
       pump(250);
       return t->many_ && t->prevGen_ == t->gen_;
@@ -1797,6 +1813,8 @@ bool MainWindow::autotest(const QString& dir) {
     t->typeSeg_->setIndex(1, false);
     t->marginA_->setValue(-3, false);
     bool got = waitMany();
+    t->setEditOpen(true);  // v1.6: as opções da prévia ficam em "Editar prévia"
+    pump(50);
     double rem1 = got && t->prev_ && t->prev_->ok ? t->prev_->piece.volume() : 0;
     L.check(got && t->prev_ && t->prev_->ok && t->prev_->slit && !t->prev_->separates && t->prev_->compAfter == 1 && t->slitBox_->isVisible(),
             QString("prévia da fenda entre os braços: a peça continua 1 só (lâmina %1 mm³)").arg(rem1, 0, 'f', 1));
@@ -1877,6 +1895,8 @@ bool MainWindow::autotest(const QString& dir) {
     t->marginA_->setValue(-3, false);
     t->marginB_->setValue(-3, false);
     got = waitMany();
+    t->setEditOpen(true);
+    pump(50);
     L.check(got && t->prev_->ok && t->prev_->separates && t->diag_->text().contains("separaria") && t->fitBtn_->isVisible() && t->normalBtn_->isVisible(),
             "fenda que separaria a peça: aviso + opções reduzir / corte normal");
     key(Qt::Key_Return);
@@ -1889,6 +1909,235 @@ bool MainWindow::autotest(const QString& dir) {
     t->normalBtn_->click();
     L.check(!t->prm_.slit && t->typeSeg_->index() == 0, "usar corte normal troca o tipo do contorno");
     t->clear();
+  }
+
+  // 17. v1.6.0 — sessão do contorno (sem "ressuscitar"), prévia manual, barra da esquerda encolhível, CPU parada
+  {
+    L.line("== v1.6.0: sessão do contorno, prévia manual e barra encolhível");
+    auto key = [&](int k, Qt::KeyboardModifiers m = Qt::NoModifier) {
+      QKeyEvent ev(QEvent::KeyPress, k, m);
+      QApplication::sendEvent(vp_, &ev);
+      pump(30);
+    };
+    ContourTool* t = static_cast<ContourTool*>(toolByKey("contour"));
+    auto waitPrev = [&] {
+      QElapsedTimer w;
+      w.start();
+      do pump(30);
+      while ((busy_ || t->computing_) && w.elapsed() < 90000);
+      pump(200);
+      return t->previewFresh();
+    };
+    auto surf = [&](vec3 p) {
+      Hit h;
+      if (doc_->count() && doc_->part(0)->bvh && doc_->part(0)->bvh->raycast(p, vec3(0, 1, 0), h)) return h.p;
+      return p;
+    };
+    auto hexPt = [&](float cx, float cz, float r, float i) {
+      float a = i / 6.0f * 6.2831853f;
+      return surf(vec3(cx + r * std::cos(a), -60, cz + r * std::sin(a)));
+    };
+    auto drawHex = [&](float cx, float cz, float r) {
+      for (int i = 0; i < 6; ++i) click(vp_, proj(hexPt(cx, cz, r, i)));
+      click(vp_, proj(hexPt(cx, cz, r, 0)));
+      pump(60);
+    };
+    auto start = [&] {
+      fresh();
+      setTool("contour");
+      t->prm_ = loopcut::Params();
+      t->syncPanel();
+      doc_->ensureCaches(0);
+      vp_->viewFrom(vec3(0, -1, 0), false);
+      vp_->cam.setTargetDist(vec3(0, -40, 70), 90);
+      idle(150);
+    };
+    // a) o caso do usuário: recortar, Ctrl+Z (contornos voltam na sessão), excluir os dois, trocar de ferramenta e voltar
+    start();
+    drawHex(-6, 72, 3);
+    t->newContour();
+    drawHex(6, 72, 3);
+    L.check(t->contourCount() == 2 && t->previewComputes() == 0 && !t->many_, "dois contornos fechados: nenhuma prévia calculada sozinha");
+    key(Qt::Key_Return);
+    idle();
+    pump(200);
+    int nCut = doc_->count();
+    L.check(nCut == 3 && !t->anyPts() && t->contourCount() == 1, QString("recortar sem prévia funciona e limpa os contornos (%1 peças)").arg(nCut));
+    doc_->undo();
+    idle();
+    pump(100);
+    L.check(doc_->count() == 1 && t->contourCount() == 2 && t->anyPts(), "Ctrl+Z dentro da sessão: a peça volta e os contornos também (para ajustar)");
+    t->removeActive();
+    t->removeActive();
+    pump(100);
+    L.check(!t->anyPts() && t->contourCount() == 1, "excluir os dois contornos");
+    int lp0 = leavePrompts_;
+    setTool("select");
+    setTool("contour");
+    pump(150);
+    L.check(!t->anyPts() && t->contourCount() == 1 && t->stash_.partId < 0 && !t->many_ && leavePrompts_ == lp0,
+            "trocar de ferramenta e voltar: continua vazio (os contornos excluídos não voltam) e sem pergunta");
+    doc_->redo();
+    idle();
+    doc_->undo();
+    idle();
+    pump(100);
+    L.check(doc_->count() == 1 && !t->anyPts() && t->previewComputes() == 0, "refazer/desfazer o recorte depois disso não ressuscita os contornos");
+    // depois de sair da ferramenta, o Ctrl+Z global só devolve a malha
+    drawHex(0, 64, 3.5f);
+    key(Qt::Key_Return);
+    idle();
+    pump(150);
+    int nAfter = doc_->count();
+    setTool("select");
+    setTool("contour");
+    doc_->undo();
+    idle();
+    pump(150);
+    L.check(nAfter == 2 && doc_->count() == 1 && !t->anyPts() && t->stash_.partId < 0,
+            "recortar, sair e voltar, Ctrl+Z: só a malha volta — nenhum contorno reaparece");
+    // b) pergunta ao sair com contornos: as duas escolhas
+    drawHex(0, 64, 3.5f);
+    leaveAsk_ = true;
+    QString qtext;
+    int lp1 = leavePrompts_;
+    onModal([&](QWidget* w) {
+      auto* mb = qobject_cast<QMessageBox*>(w);
+      if (!mb) return;
+      qtext = mb->text();
+      shot("v16_pergunta_sair");
+      for (auto* b : mb->buttons())
+        if (b->text() == "Continuar no contorno") b->click();
+    });
+    bool sw = setTool("select");
+    pump(100);
+    L.check(!sw && tool_ == t && t->anyPts() && toolBtns_["contour"]->isChecked() && leavePrompts_ == lp1 + 1 && qtext == "Deseja descartar os contornos?",
+            "sair com contornos pergunta “Deseja descartar os contornos?” — Continuar no contorno cancela a troca");
+    onModal([&](QWidget* w) {
+      if (auto* mb = qobject_cast<QMessageBox*>(w))
+        for (auto* b : mb->buttons())
+          if (b->text() == "Continuar no contorno") b->click();
+    });
+    int nb = doc_->count();
+    newProject();
+    pump(100);
+    L.check(doc_->count() == nb && tool_ == t && t->anyPts(), "Novo projeto com contornos também pergunta (continuar mantém tudo)");
+    onModal([&](QWidget* w) {
+      if (auto* mb = qobject_cast<QMessageBox*>(w))
+        for (auto* b : mb->buttons())
+          if (b->text() == "Descartar") b->click();
+    });
+    sw = setTool("plane");
+    pump(100);
+    bool wentPlane = sw && tool_ == toolByKey("plane");
+    setTool("contour");
+    pump(100);
+    L.check(wentPlane && !t->anyPts() && t->contourCount() == 1, "Descartar troca de ferramenta; ao voltar, o contorno começa do zero");
+    leaveAsk_ = false;
+    // c) prévia manual: mover pontos não calcula nada; o botão Prévia calcula; desatualizada
+    start();
+    drawHex(0, 64, 3.5f);
+    pump(400);
+    L.check(t->previewComputes() == 0 && !t->computing_ && !t->many_ && t->prevBtn_->isEnabled() && t->prevBtn2_->isVisible(),
+            "fechar o laço não calcula a prévia (botão Prévia no painel e na barra de baixo)");
+    t->prevBtn_->click();
+    bool got = waitPrev();
+    int c1 = t->previewComputes();
+    L.check(got && c1 == 1 && t->prev_ && t->prev_->ok && t->overrideGpu(0) && t->editBtn_->isVisible() && t->editBtn2_->isVisible(),
+            "botão Prévia calcula (em segundo plano) e mostra “Editar prévia”");
+    t->setEditOpen(true);
+    pump(100);
+    L.check(t->editCard_->isVisible() && t->bulge_->isVisible(), "Editar prévia abre as opções (bojo, tampa, profundidade, folga…)");
+    vp_->cam.setTargetDist(vec3(0, -40, 66), 70);
+    idle(150);
+    shot("v16_previa_manual");
+    // arrastar um ponto: só as linhas mudam
+    {
+      QPointF a = proj(t->pts_[0].p), b = proj(hexPt(0, 64, 5.0f, 0));
+      mouse(vp_, QEvent::MouseButtonPress, a, Qt::LeftButton, Qt::LeftButton);
+      for (int k = 1; k <= 8; ++k) mouse(vp_, QEvent::MouseMove, a + (b - a) * (k / 8.0), Qt::NoButton, Qt::LeftButton);
+      mouse(vp_, QEvent::MouseButtonRelease, b, Qt::LeftButton, Qt::NoButton);
+      pump(600);
+    }
+    L.check(t->previewComputes() == c1 && !t->computing_ && t->previewStale() && !t->overrideGpu(0) && t->diag_->text().contains("desatualizada") &&
+                t->prevBtn_->text().contains("Atualizar"),
+            QString("mover um ponto não recalcula (cálculos: %1) — prévia marcada como desatualizada").arg(t->previewComputes()));
+    shot("v16_previa_desatualizada");
+    t->bulge_->setValue(40, false);
+    pump(400);
+    L.check(t->previewComputes() == c1 && t->previewStale(), "mudar o bojo em Editar prévia também só marca como desatualizada");
+    key(Qt::Key_F5);
+    got = waitPrev();
+    L.check(got && t->previewComputes() == c1 + 1 && t->prev_->ok, "Atualizar prévia (F5) recalcula uma vez");
+    t->setAutoPreview(true);
+    t->bulge_->setValue(20, false);
+    got = waitPrev();
+    pump(300);
+    got = waitPrev();
+    L.check(got && t->previewComputes() == c1 + 2, "“Atualizar automaticamente” (opcional) recalcula sozinho");
+    t->setAutoPreview(false);
+    L.check(!t->autoT_->isChecked() && !t->autoPreview_, "“Atualizar automaticamente” vem desligado e desliga de novo");
+    // cancelar
+    t->bulge_->setValue(10, false);
+    auto oldMany = t->many_;
+    t->requestPreview();
+    bool wasComputing = t->computing_;
+    t->cancelPreview();
+    idle(1500);
+    L.check(wasComputing && !t->computing_ && t->many_ == oldMany && t->previewStale(), "cancelar a prévia: o resultado é descartado");
+    // d) CPU parada: nada roda sozinho
+    {
+      int cc = t->previewComputes();
+      pump(300);
+      int f0 = vp_->paintCount_;
+      std::clock_t c0 = std::clock();
+      QElapsedTimer w;
+      w.start();
+      while (w.elapsed() < 2000) pump(50);
+      double cpu = double(std::clock() - c0) / CLOCKS_PER_SEC, wall = w.elapsed() / 1000.0;
+      bool timers = t->debounce_ && t->debounce_->isActive();
+      int frames = vp_->paintCount_ - f0;
+      L.check(t->previewComputes() == cc && !t->computing_ && !timers && QThreadPool::globalInstance()->activeThreadCount() == 0 && frames <= 2 && cpu / wall < 0.6,
+              QString("parado na ferramenta: nenhum cálculo, temporizador de prévia ou redesenho da vista (%1 quadros em 2 s; CPU %2% de um núcleo, "
+                      "só o brilho animado da interface)").arg(frames).arg(cpu / wall * 100, 0, 'f', 0));
+    }
+    // e) recortar com prévia desatualizada calcula na hora e limpa os contornos
+    key(Qt::Key_Return);
+    idle();
+    pump(200);
+    L.check(doc_->count() == 2 && allSolid() && !t->anyPts(), "Recortar com a prévia desatualizada: calcula na hora, recorta e limpa os contornos");
+    // f) barra da esquerda encolhível
+    setTool("select");
+    int lw0 = leftBar_->width();
+    collapseBtn_->click();
+    idle(450);
+    bool icons = true, tips = true;
+    for (auto& [k, b] : toolBtns_) {
+      icons &= b->toolButtonStyle() == Qt::ToolButtonIconOnly;
+      tips &= b->toolTip().contains(toolByKey(k)->title());
+    }
+    QRectF hr = toolHalo_->current(), tr = toolHalo_->targetRect();
+    L.check(leftBar_->width() <= 62 && icons && tips && QSettings().value("ui/leftCollapsed").toBool() &&
+                toolHalo_->target() == toolBtns_["select"] && std::abs(hr.center().x() - tr.center().x()) < 3 && std::abs(hr.width() - tr.width()) < 3,
+            QString("encolher a barra: só ícones (%1 → %2 px), nomes nas dicas, destaque acompanha").arg(lw0).arg(leftBar_->width()));
+    toolBtns_["plane"]->click();
+    idle(450);
+    hr = toolHalo_->current();
+    tr = toolHalo_->targetRect();
+    L.check(tool_ == toolByKey("plane") && toolHalo_->target() == toolBtns_["plane"] && std::abs(hr.center().y() - tr.center().y()) < 3,
+            "encolhida, os ícones trocam de ferramenta e o destaque desliza até o novo ícone");
+    shot("v16_barra_encolhida");
+    setLeftCollapsed(false, false);  // como se o programa fosse aberto de novo: lê o estado salvo
+    restoreLeftState();
+    pump(150);
+    L.check(leftCollapsed() && leftBar_->width() <= 62, "estado encolhido fica salvo (ao abrir de novo continua só com ícones)");
+    collapseBtn_->click();
+    idle(450);
+    bool texts = true;
+    for (auto& [k, b] : toolBtns_) texts &= b->toolButtonStyle() == Qt::ToolButtonTextBesideIcon;
+    L.check(!leftCollapsed() && leftBar_->width() >= 180 && texts && !QSettings().value("ui/leftCollapsed").toBool(),
+            QString("clicar de novo expande (%1 px) com os nomes").arg(leftBar_->width()));
+    setTool("select");
   }
 
   // 11. desempenho de desenho com malha grande

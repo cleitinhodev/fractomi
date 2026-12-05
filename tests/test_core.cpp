@@ -462,6 +462,26 @@ int main() {
     CHECK(mm.ok && mm.parts.size() == 2 && mm.slabs.size() == 1 && std::abs(vt + dv2 - K.volume()) < 2.0,
           "fenda + corte normal juntos: %zu peças, 1 lâmina, volume ok", mm.parts.size());
   }
+  std::printf("== v1.6: progresso e cancelamento da prévia\n");
+  {
+    Mesh K = refineUniform(prims::box(vec3(40)), 3.0f);
+    loopcut::Context ck(std::make_shared<Mesh>(K));
+    auto ctrlsAt = [&](const std::vector<vec3>& ps) {
+      std::vector<loopcut::Ctrl> c;
+      for (auto& p : ps) { vec3 sp; int t = ck.closest(p, 50, &sp); c.push_back({sp, t}); }
+      return c;
+    };
+    loopcut::Params pc;
+    pc.mode = loopcut::Mode::Through; pc.dir = vec3(0, 0, 1); pc.path = loopcut::Path::Straight;
+    auto a = ctrlsAt({vec3(-16, -16, 20), vec3(-8, -16, 20), vec3(-8, -8, 20), vec3(-16, -8, 20)});
+    auto b = ctrlsAt({vec3(8, 8, 20), vec3(16, 8, 20), vec3(16, 16, 20), vec3(8, 16, 20)});
+    std::vector<std::pair<int, int>> calls;
+    auto all = loopcut::computeMany(ck, {{a, pc, 0}, {b, pc, 1}}, {}, [&](int k, int n) { calls.push_back({k, n}); return true; });
+    CHECK(all.ok && !all.cancelled && calls.size() == 2 && calls[0] == std::make_pair(0, 2) && calls[1] == std::make_pair(1, 2) && all.parts.size() == 3,
+          "progresso chamado antes de cada contorno (%zu chamadas) e o resultado sai igual", calls.size());
+    auto cut = loopcut::computeMany(ck, {{a, pc, 0}, {b, pc, 1}}, {}, [&](int k, int) { return k < 1; });
+    CHECK(!cut.ok && cut.cancelled && cut.parts.empty(), "devolver false cancela no meio (cancelado, sem peças)");
+  }
   std::printf("== pincel (região pintada)\n");
   {
     Mesh m = refineUniform(prims::box(vec3(40)), 3.0f);

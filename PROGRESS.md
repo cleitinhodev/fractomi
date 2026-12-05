@@ -123,3 +123,11 @@ Regras: trabalhar só neste branch; não mexer em main, v1.1.0, v1.2.0, tags/rel
 - [x] ajuda (seção "Fenda", 30 seções, imagens), README, LEIA-ME, versão 1.5.0
 - [x] Windows/wine (núcleo 344 ok, interface 160 ok, abre), pacote + SHA256SUMS, pré-lançamento v1.5.0
 - testes: Linux núcleo 344 ok / interface 160 ok / 0 falhas; wine idem
+
+## v1.6.0 — sessão do contorno, prévia manual, barra encolhível (branch v1.6.0)
+- causa raiz do "contornos voltam": `stash_` (cópia dos contornos para o Ctrl+Z do recorte) nunca era apagado ao excluir; `activate()` → `docChanged()` → `tryRestoreStash()` restaurava sempre que a peça original estava no documento (após Ctrl+Z ou fenda) e ainda recalculava a prévia automática (lento)
+- [x] sessão: contornos só existem com a ferramenta ativa; activate/deactivate → endSession (limpa contornos, stash, fenda aplicada, prévia, cálculos); excluir = discardAll (sem volta); pergunta "Deseja descartar os contornos?" (Descartar / Continuar no contorno) ao trocar de ferramenta, Esc, abrir arquivo/projeto, novo projeto e sair; projeto .fractomi nunca guardou contornos (nada a mudar); .json igual
+- [x] prévia manual: botão Prévia (painel + barra de baixo, F5), progresso por contorno + cancelar (computeMany com Progress), "prévia desatualizada" (some da vista + selo), Editar prévia (seção com as opções), Atualizar automaticamente (desligado), Recortar sem prévia calcula na hora
+- [x] barra da esquerda encolhível (só ícones, 58 px), estado salvo (ui/leftCollapsed), destaque animado acompanha
+- [x] testes: núcleo 346 ok; interface 185 ok (seção 17: 25 verificações); regressão comprovada (com o código da 1.5: 4 falhas)
+- [ ] ajuda, README, LEIA-ME, 1.6.0, Windows/wine, release

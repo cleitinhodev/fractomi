@@ -126,6 +126,7 @@ bool MainWindow::confirmDiscard(const QString& action) {
 
 void MainWindow::newProject() {
   if (busy_) { toast("Aguarde terminar “" + busyLabel_ + "”", 2); return; }
+  if (!leaveSession()) return;
   if (!confirmDiscard("começar um projeto novo")) return;
   setTool("select");
   doc_->clear();
@@ -139,6 +140,7 @@ void MainWindow::newProject() {
 
 bool MainWindow::openProject(const QString& path, bool confirm) {
   if (busy_) { toast("Aguarde terminar “" + busyLabel_ + "”", 2); return false; }
+  if (!leaveSession()) return false;
   if (confirm && !confirmDiscard("abrir outro projeto")) return false;
   QFile f(path);
   if (!f.open(QIODevice::ReadOnly)) { toast("Não foi possível abrir " + QFileInfo(path).fileName() + ": " + f.errorString(), 3); return false; }

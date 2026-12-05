@@ -89,6 +89,11 @@ static const QHash<QString, QString>& paths() {
       {"wire", R"(<path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10M3 17l9-5M21 17l-9-5"/>)"},
       {"solid", R"(<path d="M12 2 3 7v10l9 5 9-5V7z" fill="currentColor" fill-opacity="0.35"/><path d="M3 7l9 5 9-5M12 12v10"/>)"},
       {"xray", R"(<path d="M12 2 3 7v10l9 5 9-5V7z" stroke-dasharray="2 2"/><path d="M3 7l9 5 9-5M12 12v10" stroke-opacity="0.5"/>)"},
+      {"chevleft", R"(<path d="m14.5 6-6 6 6 6"/><path d="M19 5v14"/>)"},
+      {"chevright", R"(<path d="m9.5 6 6 6-6 6"/><path d="M5 5v14"/>)"},
+      {"refresh", R"(<path d="M20 11a8 8 0 1 0-2.34 5.66"/><path d="M20 4v7h-7"/>)"},
+      {"sliders", R"(<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>)"},
+      {"stop", R"(<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>)"},
       {"heart", R"(<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>)"},
       {"search", R"(<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>)"},
       {"globe", R"(<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>)"},
@@ -162,6 +167,8 @@ QToolButton:pressed { background: #1e2330; }
 QToolButton:checked { background: rgba(74,125,255,0.18); border-color: rgba(74,125,255,0.55); }
 QToolButton:disabled { color: #4a5160; }
 QToolButton#tool { text-align: left; padding: 7px 9px; font-size: 12.5px; }
+QToolButton#collapseBtn { border: 1px solid transparent; border-radius: 6px; padding: 2px; background: transparent; }
+QToolButton#collapseBtn:hover { background: rgba(124,92,255,0.18); border-color: rgba(124,92,255,0.5); }
 QToolButton#tool:checked { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 rgba(74,125,255,0.30), stop:1 rgba(176,77,255,0.14)); border-color: rgba(74,125,255,0.6); }
 QToolButton#seg { border-radius: 0; border: 1px solid %4; padding: 5px 4px; background: %6; }
 QToolButton#seg:checked { background: rgba(74,125,255,0.25); border-color: rgba(74,125,255,0.7); }

@@ -1,5 +1,6 @@
 #pragma once
 #include <functional>
+#include <atomic>
 #include <memory>
 #include "Gizmo.h"
 #include "Tool.h"
@@ -207,6 +208,20 @@ class ContourTool : public Tool {
   const GpuMesh* overrideGpu(int partIndex) override;
   bool localUndo(bool redo) override;
   QWidget* bottomBar() override;
+  // sessão: os contornos (e toda a memória deles) só existem enquanto a ferramenta está ativa
+  bool hasSession() const override { return anyPts(); }
+  QString sessionQuestion() const override { return "Deseja descartar os contornos?"; }
+  QString sessionDetail() const override;
+  QString sessionStayLabel() const override { return "Continuar no contorno"; }
+  void endSession() override;
+  // prévia manual (v1.6)
+  void requestPreview();  // botão Prévia / Atualizar prévia (F5): calcula em segundo plano
+  void cancelPreview();
+  void setEditOpen(bool open);  // seção "Editar prévia"
+  void setAutoPreview(bool on);
+  bool previewStale() const { return many_ && prevGen_ != gen_; }
+  bool previewFresh() const { return many_ && prevGen_ == gen_ && !computing_; }
+  int previewComputes() const { return previewComputes_; }
   void apply();           // recorta todos os contornos prontos (um único passo de desfazer)
   void applySelected();   // recorta só o contorno selecionado
   void clear();
@@ -261,7 +276,8 @@ class ContourTool : public Tool {
   // fenda aplicada que continua editável (a peça é a mesma; os contornos ficam sobre a malha original mesh_)
   r3d::MeshPtr applied_;
   std::vector<int> appliedUids_;
-  struct Stash { int partId = -1; r3d::MeshPtr base; std::vector<CState> cs; int cur = 0; } stash_;  // desfazer devolve os contornos
+  // desfazer (Ctrl+Z) DENTRO da sessão devolve os contornos; some ao sair da ferramenta ou ao excluir os contornos
+  struct Stash { int partId = -1; r3d::MeshPtr base; std::vector<CState> cs; int cur = 0; } stash_;
   std::vector<Pt> pts_;
   bool closed_ = false, lasso_ = false, drawing_ = false, lineDone_ = false;
   int partId_ = -1, dragPt_ = -1, hoverPt_ = -1, hoverSeg_ = -1, selPt_ = -1;
@@ -287,7 +303,15 @@ class ContourTool : public Tool {
   GpuMesh restGpu_, pieceGpu_, cutterGpu_;
   bool gpuDirty_ = false, gpuHas_ = false;
   class QTimer* debounce_ = nullptr;
+  bool autoPreview_ = false, editOpen_ = false, hasPrevOnce_ = false;
+  int previewComputes_ = 0, progDone_ = 0, progTotal_ = 0;
+  uint64_t computeTok_ = 0;
+  std::shared_ptr<std::atomic<bool>> cancelFlag_;
   // interface
+  QPushButton *prevBtn_ = nullptr, *prevBtn2_ = nullptr, *editBtn_ = nullptr, *editBtn2_ = nullptr, *cancelPrevBtn_ = nullptr;
+  QLabel* prevInfo_ = nullptr;
+  QWidget *prevProg_ = nullptr, *editCard_ = nullptr;
+  Toggle* autoT_ = nullptr;
   QWidget* bar_ = nullptr;
   QPushButton *closeBtn_ = nullptr, *cutBtn_ = nullptr, *lineBtn_ = nullptr, *cutBtn2_ = nullptr;
   QLabel *info_ = nullptr, *diag_ = nullptr, *ptInfo_ = nullptr;
@@ -341,6 +365,8 @@ class ContourTool : public Tool {
   void applyJobs(bool onlySel);
   bool isApplied() const;       // a peça mostra a fenda aplicada (ainda editável)
   void tryRestoreStash();
+  void discardAll();            // exclui todos os contornos de vez (sem volta pelo Ctrl+Z do documento)
+  void updatePreviewUi();
   void fitActive();             // reduzir a fenda até a peça ficar unida
   void setSlit(bool on);
   void reattach(std::vector<CState> left);

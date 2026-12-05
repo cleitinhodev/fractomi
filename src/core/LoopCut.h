@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <functional>
 #include <vector>
 #include "core/Mesh.h"
 #include "core/SurfaceCut.h"
@@ -117,9 +118,13 @@ struct ManyResult {
   std::vector<Result> per;      // resultado de cada job (mesma ordem de jobs)
   std::vector<std::vector<std::string>> overlap;  // avisos de sobreposição por job
   std::string error;            // primeiro erro ("Contorno N: …")
+  bool cancelled = false;       // interrompido pelo progresso (prévia cancelada)
 };
+/// progresso(feitos, total) é chamado antes de cada job; devolver false cancela (ok = false, cancelled = true)
+using Progress = std::function<bool(int, int)>;
 /// ctx = contexto da peça original (reaproveitado no 1º job e em jobs que não tocam partes já cortadas)
-ManyResult computeMany(const Context& ctx, const std::vector<Job>& jobs, const std::vector<std::string>& names = {});
+ManyResult computeMany(const Context& ctx, const std::vector<Job>& jobs, const std::vector<std::string>& names = {},
+                       const Progress& progress = {});
 
 /// Tampa compartilhada: triangula o contorno e aplica a forma (plana, abaulada com bojo, seguindo os pontos)
 CapMesh makeCap(const std::vector<vec3>& loop, const vec3& pieceDir, Cap cap, float bulge);

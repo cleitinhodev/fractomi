@@ -56,6 +56,12 @@ class Tool : public QObject {
   virtual bool busyBlocks() const { return true; }
   /// Desfazer/refazer dentro da sessão da ferramenta (Ctrl+Z / Ctrl+Shift+Z); false = usa o histórico do documento
   virtual bool localUndo(bool /*redo*/) { return false; }
+  /// Sessão da ferramenta (ex.: contornos): existe só enquanto ela está ativa. Ao sair, a janela pergunta se descarta.
+  virtual bool hasSession() const { return false; }
+  virtual QString sessionQuestion() const { return {}; }
+  virtual QString sessionDetail() const { return {}; }
+  virtual QString sessionStayLabel() const { return "Continuar"; }
+  virtual void endSession() {}
 
  signals:
   void hintsChanged();

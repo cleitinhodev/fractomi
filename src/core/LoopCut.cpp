@@ -1344,7 +1344,8 @@ float segDist(const std::vector<vec3>& A, const std::vector<vec3>& B) {
 }
 }  // namespace
 
-ManyResult computeMany(const Context& ctx, const std::vector<Job>& jobs, const std::vector<std::string>& names) {
+ManyResult computeMany(const Context& ctx, const std::vector<Job>& jobs, const std::vector<std::string>& names,
+                       const Progress& progress) {
   ManyResult R;
   R.per.resize(jobs.size());
   R.overlap.resize(jobs.size());
@@ -1365,6 +1366,12 @@ ManyResult computeMany(const Context& ctx, const std::vector<Job>& jobs, const s
   float diag = ctx.mesh().bbox().diag();
   bool allOk = true;
   for (size_t k = 0; k < jobs.size(); ++k) {
+    if (progress && !progress(int(k), int(jobs.size()))) {
+      R.ok = false;
+      R.cancelled = true;
+      R.error = "cancelado";
+      return R;
+    }
     const Job& J = jobs[k];
     // em qual parte estão os pontos? (a maioria decide)
     std::vector<int> votes(W.size(), 0);

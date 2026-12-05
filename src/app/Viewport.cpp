@@ -226,6 +226,7 @@ void Viewport::syncGpu() {
 }
 
 void Viewport::paintGL() {
+  ++paintCount_;
   if (!R.ok()) {
     QPainter p(this);
     p.fillRect(rect(), theme::bg);

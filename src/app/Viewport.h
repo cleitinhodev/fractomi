@@ -45,6 +45,7 @@ class Viewport : public QOpenGLWidget {
   void setBottomBar(QWidget* w);
   void setTopBanner(QWidget* w) { topBanner_ = w; layoutOverlays(); }
   void layoutOverlaysPublic() { layoutOverlays(); }
+  int paintCount_ = 0;  // quadros desenhados (autoteste: vista parada não redesenha)
   QString glInfo() const { return R.glInfo(); }
   bool glOk() const { return R.ok(); }
   QImage grabFrame() { return grabFramebuffer(); }

@@ -20,6 +20,7 @@
 #include "MainWindow.h"
 #include "Theme.h"
 #include "Tools.h"
+#include "Neon.h"
 #include "Viewport.h"
 #include "Widgets.h"
 
@@ -45,27 +46,49 @@ ContourTool::~ContourTool() = default;
 QString ContourTool::onboarding() const {
   return "<b>Pontos:</b> clique sobre a peça; o traço <b>segue a superfície</b> entre os pontos.<br>"
          "<b>Laço livre:</b> segure e desenhe em volta da parte (ex.: o braço).<br>"
-         "Feche clicando no <b>primeiro ponto</b> (ou Enter): aparece a <b>prévia</b> do recorte (laranja) para ajustar "
-         "— bojo, profundidade, molde com alças, lado. <b>Recortar</b> (Enter) aplica exatamente a prévia; Esc descarta.<br>"
-         "Linha aberta: <b>Terminar linha</b> (Shift+Enter) corta como uma faca curva.";
+         "Feche clicando no <b>primeiro ponto</b> (ou Enter). Clique em <b>Prévia</b> (F5) para calcular o recorte e em "
+         "<b>Editar prévia</b> para ajustar bojo, profundidade, tampa, fenda… <b>Recortar</b> (Enter) funciona com ou sem prévia; "
+         "Esc descarta.<br>Linha aberta: <b>Terminar linha</b> (Shift+Enter) corta como uma faca curva.<br>"
+         "Os contornos valem só enquanto esta ferramenta está aberta.";
 }
 QList<MouseHint> ContourTool::hints() const {
   if (previewActive())
     return {{"LMB", "Arrastar ponto/alça · clicar no traço insere · clicar na peça: novo contorno"}, {"RMB", "Apagar ponto"},
             {"Enter", cs_.size() > 1 ? "Recortar todos" : "Recortar"}, {"Esc", cs_.size() > 1 ? "Excluir contorno" : "Descartar"},
-            {"Shift+N", "Novo contorno"}, {"C", "Canto/suave (sobre o ponto)"}, {"I", "Inverter lado"}, {"Ctrl+Z", "Desfazer edição"}};
+            {"F5", previewStale() ? "Atualizar prévia" : "Prévia"}, {"Shift+N", "Novo contorno"}, {"C", "Canto/suave (sobre o ponto)"},
+            {"I", "Inverter lado"}, {"Ctrl+Z", "Desfazer edição"}};
   if (lasso_) return {{"LMB", "Desenhar laço (segure)"}, {"RMB", "Apagar ponto (clique)"}, {"Enter", "Fechar"}, {"Esc", "Limpar"}};
   return {{"LMB", "Adicionar / arrastar ponto"}, {"RMB", "Apagar ponto"}, {"Enter", "Fechar laço"}, {"Shift+Enter", "Terminar linha"},
           {"Backspace", "Desfazer ponto"}};
 }
 
 void ContourTool::activate() {
-  // o documento pode ter mudado com outra ferramenta ativa (abrir arquivo, desfazer…)
-  docChanged();
-  updateUi();
+  // sessão nova: sempre começa do zero (nenhum contorno, nenhuma prévia, nada para "voltar" do recorte anterior)
+  endSession();
 }
 void ContourTool::deactivate() {
-  if (debounce_) debounce_->stop();
+  // sair da ferramenta encerra a sessão (a janela já perguntou se havia contornos)
+  endSession();
+}
+QString ContourTool::sessionDetail() const {
+  int n = 0;
+  for (int k = 0; k < int(cs_.size()); ++k)
+    if (!(k == cur_ ? pts_ : cs_[k].pts).empty()) ++n;
+  return QString("%1 contorno(s) marcado(s). Os contornos, a prévia e o “Reaplicar fenda” só existem enquanto a ferramenta "
+                 "Contorno está aberta: ao sair eles são descartados e, ao voltar, a ferramenta começa do zero.\n"
+                 "As peças já recortadas não mudam.").arg(n);
+}
+void ContourTool::endSession() {
+  stash_ = {};
+  editOpen_ = false;
+  hasPrevOnce_ = false;
+  previewComputes_ = 0;
+  clear();
+  syncPanel();
+}
+void ContourTool::discardAll() {
+  stash_ = {};  // excluir é de vez: o Ctrl+Z do documento não traz estes contornos de volta
+  clear();
 }
 
 void ContourTool::clear() {
@@ -96,6 +119,10 @@ void ContourTool::clear() {
   gpuHas_ = false;
   gpuDirty_ = false;
   if (debounce_) debounce_->stop();
+  if (computing_ && cancelFlag_) cancelFlag_->store(true);  // o resultado em andamento é ignorado
+  ++computeTok_;
+  computing_ = pending_ = false;
+  progDone_ = progTotal_ = 0;
   refreshList();
   updateUi();
   refresh();
@@ -163,6 +190,7 @@ void ContourTool::fitActive() {
                             prm_.slitMarginB = f.params.slitMarginB;
                             syncPanel();
                             changed();
+                            requestPreview();
                             toast("Fenda ajustada para manter a peça inteira ✓ (" + QString::fromStdString(f.note) + ")", 1);
                           });
 }
@@ -495,7 +523,7 @@ void ContourTool::newContour() {
             .arg(wasOpen ? "\nAtenção: o contorno anterior ficou aberto e não será recortado" : ""), 1);
 }
 void ContourTool::removeActive() {
-  if (cs_.size() <= 1) { clear(); return; }
+  if (cs_.size() <= 1) { discardAll(); status("Contorno excluído"); return; }
   pushUndo();
   storeActive();
   QString nm = nameOf(cur_);
@@ -722,7 +750,7 @@ void ContourTool::removePoint(int i) {
       emit hintsChanged();
       return;
     }
-    clear();
+    discardAll();
     return;
   }
   changed();
@@ -785,7 +813,13 @@ void ContourTool::mirror(int axis) {
 
 // ------------------------------------------------------------------ prévia (em segundo plano)
 void ContourTool::schedulePreview() {
+  // a prévia é MANUAL: mexer nos pontos ou nos ajustes só marca a prévia como desatualizada.
+  // (com "Atualizar automaticamente" ligado, recalcula com um pequeno atraso)
   ++gen_;
+  if (!autoPreview_ || !hasPrevOnce_) {
+    if (debounce_) debounce_->stop();
+    return;
+  }
   if (!debounce_) {
     debounce_ = new QTimer(this);
     debounce_->setSingleShot(true);
@@ -822,26 +856,44 @@ void ContourTool::startCompute() {
   ensureCtx();
   computing_ = true;
   pending_ = false;
+  ++previewComputes_;
+  progDone_ = 0;
+  progTotal_ = int(jobs.size());
   auto ctx = ctx_;
   uint64_t g = gen_;
+  uint64_t tok = ++computeTok_;
+  auto cancel = std::make_shared<std::atomic<bool>>(false);
+  cancelFlag_ = cancel;
   QPointer<ContourTool> self(this);
   MainWindow* mw = mw_;
-  (void)QtConcurrent::run([ctx, jobs, names, uids, g, self, mw] {
-    auto r = std::make_shared<lc::ManyResult>(lc::computeMany(*ctx, jobs, names));
-    QMetaObject::invokeMethod(mw, [self, r, g, uids] {
-      if (!self) return;
+  (void)QtConcurrent::run([ctx, jobs, names, uids, g, tok, cancel, self, mw] {
+    lc::Progress prog = [cancel, self, mw, tok](int k, int n) {
+      if (cancel->load()) return false;
+      QMetaObject::invokeMethod(mw, [self, tok, k, n] {
+        if (!self || tok != self->computeTok_) return;
+        self->progDone_ = k;
+        self->progTotal_ = n;
+        self->updatePreviewUi();
+        self->refresh();
+      }, Qt::QueuedConnection);
+      return true;
+    };
+    auto r = std::make_shared<lc::ManyResult>(lc::computeMany(*ctx, jobs, names, prog));
+    QMetaObject::invokeMethod(mw, [self, r, g, tok, uids] {
+      if (!self || tok != self->computeTok_) return;  // cancelada ou contornos descartados
       self->computing_ = false;
-      if (g == self->gen_) {
+      if (!r->cancelled) {
+        // guarda mesmo se o contorno mudou enquanto calculava: aparece como "prévia desatualizada"
         self->many_ = r;
         self->manyUids_ = uids;
         self->prev_ = self->activePrev();
         self->prevGen_ = g;
         self->gpuDirty_ = true;
+        self->hasPrevOnce_ = true;
       }
-      if (self->pending_ || g != self->gen_) {
-        self->pending_ = false;
-        if (!self->debounce_ || !self->debounce_->isActive()) self->startCompute();
-      }
+      bool again = self->pending_ || (self->autoPreview_ && g != self->gen_);
+      self->pending_ = false;
+      if (again && (!self->debounce_ || !self->debounce_->isActive())) self->startCompute();
       self->refreshList();
       self->updateUi();
       self->refresh();
@@ -850,9 +902,93 @@ void ContourTool::startCompute() {
   updateUi();
 }
 
+void ContourTool::requestPreview() {
+  storeActive();
+  bool any = false;
+  for (auto& c : states()) any |= c.visible && ready(c);
+  if (!mesh_ || !any) {
+    toast("Feche o contorno (ou termine a linha) para calcular a prévia", 2);
+    return;
+  }
+  if (debounce_) debounce_->stop();
+  if (computing_) { pending_ = true; return; }
+  startCompute();
+}
+
+void ContourTool::cancelPreview() {
+  if (!computing_) return;
+  if (cancelFlag_) cancelFlag_->store(true);
+  ++computeTok_;  // o resultado que ainda chegar é ignorado
+  computing_ = pending_ = false;
+  updateUi();
+  refresh();
+  status("Prévia cancelada");
+}
+
+void ContourTool::setEditOpen(bool open) {
+  editOpen_ = open;
+  updatePreviewUi();
+  if (open && editCard_) mw_->revealInPanel(editCard_);
+}
+
+void ContourTool::setAutoPreview(bool on) {
+  autoPreview_ = on;
+  if (autoT_) { QSignalBlocker b(autoT_); autoT_->setChecked(on); }
+  if (on && previewActive() && !previewFresh() && hasPrevOnce_) requestPreview();
+  if (!on && debounce_) debounce_->stop();
+  updatePreviewUi();
+}
+
+void ContourTool::updatePreviewUi() {
+  int nReady = 0;
+  for (int k = 0; k < int(cs_.size()); ++k)
+    if ((k == cur_ ? previewActive() : ready(cs_[k])) && cs_[k].visible) ++nReady;
+  bool fresh = previewFresh(), stale = previewStale() && !computing_;
+  auto setText = [](QPushButton* b, const QString& t) {
+    if (!b) return;
+    if (b->text().isEmpty() && b->property("fullText").isValid()) { b->setProperty("fullText", t); b->setToolTip(t); }  // barra compacta
+    else b->setText(t);
+  };
+  QString bt = computing_ ? QString("Calculando…") : fresh ? QString("Prévia atualizada ✓") : stale ? QString("Atualizar prévia  (F5)") : QString("Prévia  (F5)");
+  if (prevBtn_) {
+    setText(prevBtn_, bt);
+    prevBtn_->setEnabled(nReady > 0 && !computing_ && !fresh);
+  }
+  if (prevBtn2_) {
+    setText(prevBtn2_, computing_ ? QString("Cancelar") : stale ? QString("Atualizar") : QString("Prévia"));
+    prevBtn2_->setEnabled(computing_ || (nReady > 0 && !fresh));
+    prevBtn2_->setToolTip(computing_ ? "Cancela o cálculo da prévia (F5)" : "Calcula a prévia do recorte agora (F5)");
+  }
+  if (cancelPrevBtn_) cancelPrevBtn_->setVisible(computing_);
+  if (prevProg_) prevProg_->setVisible(computing_);
+  if (prevInfo_) {
+    QString t;
+    if (computing_) t = progTotal_ > 1 ? QString("⏳ Calculando a prévia… contorno %1 de %2").arg(std::min(progDone_ + 1, progTotal_)).arg(progTotal_)
+                                       : QString("⏳ Calculando a prévia…");
+    else if (fresh) t = "<span style='color:#7be495'>✓ Prévia atualizada</span>";
+    else if (stale) t = "<span style='color:#ffb04a'>⚠ Prévia desatualizada</span> — os pontos ou ajustes mudaram. Clique em "
+                        "<b>Atualizar prévia</b>.";
+    else if (nReady > 0) t = "Clique em <b>Prévia</b> para calcular o recorte (só quando você pedir — mover pontos fica leve). "
+                             "<b>Recortar</b> também funciona sem prévia.";
+    else t = "Feche o laço (ou termine a linha) e clique em <b>Prévia</b> para ver o recorte.";
+    prevInfo_->setText(t);
+  }
+  bool canEdit = hasPrevOnce_ || anyPts();
+  if (editBtn_) {
+    editBtn_->setVisible(hasPrevOnce_);
+    editBtn_->setText(editOpen_ ? "Fechar edição da prévia" : "Editar prévia");
+  }
+  if (editBtn2_) {
+    editBtn2_->setVisible(hasPrevOnce_);
+    setText(editBtn2_, editOpen_ ? QString("Fechar edição") : QString("Editar"));
+  }
+  if (editCard_) editCard_->setVisible(editOpen_ && canEdit);
+  if (bar_) vp()->layoutOverlaysPublic();
+}
+
 const GpuMesh* ContourTool::overrideGpu(int i) {
   const Part* p = doc()->part(i);
-  if (!p || p->id != partId_ || !gpuHas_ || !many_ || !restGpu_.verts) return nullptr;
+  if (!p || p->id != partId_ || !gpuHas_ || !many_ || !restGpu_.verts || prevGen_ != gen_) return nullptr;  // desatualizada: some
   return &restGpu_;
 }
 
@@ -1183,9 +1319,13 @@ bool ContourTool::key(QKeyEvent* e) {
       if (pts_.empty() && cs_.size() == 1) return false;
       if (cs_.size() > 1) removeActive();
       else {
-        clear();
+        discardAll();
         status("Contorno descartado");
       }
+      return true;
+    case Qt::Key_F5:
+      if (computing_) cancelPreview();
+      else requestPreview();
       return true;
     case Qt::Key_Plus:
       newContour();
@@ -1290,7 +1430,7 @@ void ContourTool::drawGL(Renderer& R) {
       }
     }
   }
-  bool showPrev = gpuHas_ && many_;
+  bool showPrev = gpuHas_ && many_ && prevGen_ == gen_;  // prévia desatualizada não é desenhada (aviso na vista)
   if (showPrev) {
     for (int j = 0; j < pieceN_; ++j) {
       if (!pieceGpus_[size_t(j)]->verts) continue;
@@ -1426,9 +1566,34 @@ void ContourTool::paint(QPainter& p) {
     p.drawRoundedRect(br.adjusted(-10, -8, 10, 8), 8, 8);
     p.setPen(QColor("#ffe3e6"));
     p.drawText(br, Qt::TextWordWrap, txt);
-  } else if (previewActive() && (computing_ || prevGen_ != gen_)) {
-    p.setPen(QColor("#bfefff"));
-    p.drawText(QRectF(0, 10, vp()->width(), 24), Qt::AlignHCenter, "Atualizando prévia…");
+  }
+  // selo da prévia (no alto da vista): calculando / desatualizada
+  QString badge;
+  QColor bc;
+  if (computing_) {
+    badge = progTotal_ > 1 ? QString("Calculando a prévia… %1 de %2  (F5 cancela)").arg(std::min(progDone_ + 1, progTotal_)).arg(progTotal_)
+                           : QString("Calculando a prévia…  (F5 cancela)");
+    bc = QColor("#5bd1ff");
+  } else if (previewStale() && previewActive()) {
+    badge = "⚠ Prévia desatualizada — clique em Atualizar prévia (F5)";
+    bc = QColor("#ffb04a");
+  }
+  if (!badge.isEmpty()) {
+    QFont f = p.font();
+    f.setBold(true);
+    p.setFont(f);
+    QRectF br = p.fontMetrics().boundingRect(badge);
+    br.moveCenter(QPointF(vp()->width() / 2.0, 22));
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(16, 18, 24, 225));
+    p.drawRoundedRect(br.adjusted(-12, -5, 12, 5), 10, 10);
+    p.setPen(QPen(bc, 1.4));
+    p.setBrush(Qt::NoBrush);
+    p.drawRoundedRect(br.adjusted(-12, -5, 12, 5), 10, 10);
+    p.setPen(bc.lighter(120));
+    p.drawText(br, Qt::AlignCenter, badge);
+    f.setBold(false);
+    p.setFont(f);
   }
 }
 
@@ -1492,8 +1657,10 @@ void ContourTool::updateUi() {
             QString::fromStdString(path_.hint).toHtmlEscaped();
       else d = pts_.empty() && multi ? "Contorno novo: clique (ou desenhe o laço) sobre a peça. Ele fecha só no próprio 1º ponto."
                                     : "Feche o laço (ou termine a linha) para ver a prévia do recorte.";
-    } else if (computing_ || prevGen_ != gen_ || !prev_) {
-      d = "⏳ Atualizando prévia…";
+    } else if (!prev_) {
+      d = computing_ ? QString("⏳ Calculando a prévia…")
+                     : QString("Sem prévia ainda. Clique em <b>Prévia</b> para ver o recorte e o diagnóstico — ou em <b>Recortar</b> "
+                               "para calcular e aplicar direto.");
     } else if (prev_->ok && prev_->slit) {
       if (prev_->separates)
         d = QString("<span style='color:#ff8a96'>✗ A fenda separaria a peça em %1 partes</span><br><b>Dica:</b> reduza a profundidade, "
@@ -1543,8 +1710,13 @@ void ContourTool::updateUi() {
         d += QString("<br><span style='color:%1'>●</span> %2: %3").arg(colorOf(k).name()).arg(nameOf(k).toHtmlEscaped()).arg(stt);
       }
     }
+    if (previewActive() && prev_ && (prevGen_ != gen_ || computing_))
+      d = (computing_ ? QString("⏳ Calculando a prévia…") : QString("<span style='color:#ffb04a'>⚠ Prévia desatualizada</span> — clique em "
+                                                                   "<b>Atualizar prévia</b>.")) +
+          "<br><span style='color:#8a93a3'>Última prévia calculada:</span><br>" + d;
     diag_->setText(d);
   }
+  updatePreviewUi();
   (void)can;
   emit hintsChanged();
 }
@@ -1608,12 +1780,19 @@ QWidget* ContourTool::bottomBar() {
   nb->setToolTip("Começa outro contorno sem perder os já marcados (Shift+N)");
   connect(nb, &QPushButton::clicked, this, &ContourTool::newContour);
   auto* x = makeButton("Recortar", "scissors", "primary");
-  x->setToolTip("Aplica exatamente o que a prévia mostra (Enter)");
+  x->setToolTip("Recorta (calcula na hora se não houver prévia atualizada) — Enter");
   connect(x, &QPushButton::clicked, this, &ContourTool::apply);
+  prevBtn2_ = makeButton("Prévia", "refresh");
+  prevBtn2_->setToolTip("Calcula a prévia do recorte agora (F5)");
+  connect(prevBtn2_, &QPushButton::clicked, this, [this] { if (computing_) cancelPreview(); else requestPreview(); });
+  editBtn2_ = makeButton("Editar", "sliders");
+  editBtn2_->setToolTip("Editar prévia: tipo, profundidade, tampa, bojo, deslocar, folga, fenda…");
+  editBtn2_->setVisible(false);
+  connect(editBtn2_, &QPushButton::clicked, this, [this] { setEditOpen(!editOpen_); });
   closeBtn_ = c;
   lineBtn_ = ln;
   cutBtn_ = x;
-  for (auto* b : {c, ln, nb, u, l, x}) h->addWidget(b);
+  for (auto* b : {c, ln, nb, u, l, prevBtn2_, editBtn2_, x}) h->addWidget(b);
   connect(this, &ContourTool::hintsChanged, seg, [this, seg] { seg->setIndex(lasso_ ? 1 : 0); });
   updateUi();
   return bar_;
@@ -1689,6 +1868,38 @@ QWidget* ContourTool::createPanel() {
   lay->addWidget(cl);
   refreshList();
 
+  // 1c. prévia sob demanda (v1.6): nada é recalculado enquanto você mexe nos pontos
+  auto* cp = new Card("Prévia", "eye");
+  prevInfo_ = mutedLabel("");
+  prevInfo_->setTextFormat(Qt::RichText);
+  prevInfo_->setWordWrap(true);
+  cp->body()->addWidget(prevInfo_);
+  {
+    auto* pg = new neon::Progress;
+    pg->setFixedHeight(4);
+    prevProg_ = pg;
+    prevProg_->setVisible(false);
+    cp->body()->addWidget(prevProg_);
+  }
+  prevBtn_ = makeButton("Prévia  (F5)", "refresh", "primary");
+  prevBtn_->setToolTip("Calcula a prévia do recorte agora (em segundo plano) — F5");
+  connect(prevBtn_, &QPushButton::clicked, this, &ContourTool::requestPreview);
+  cancelPrevBtn_ = makeButton("Cancelar", "stop");
+  cancelPrevBtn_->setToolTip("Interrompe o cálculo da prévia");
+  cancelPrevBtn_->setVisible(false);
+  connect(cancelPrevBtn_, &QPushButton::clicked, this, &ContourTool::cancelPreview);
+  cp->body()->addWidget(row({prevBtn_, cancelPrevBtn_}));
+  editBtn_ = makeButton("Editar prévia", "sliders");
+  editBtn_->setToolTip("Mostra as opções que mudam a prévia: tipo (fenda), profundidade, tampa, bojo, deslocar, folga…");
+  editBtn_->setVisible(false);
+  connect(editBtn_, &QPushButton::clicked, this, [this] { setEditOpen(!editOpen_); });
+  cp->body()->addWidget(editBtn_);
+  autoT_ = new Toggle("Atualizar automaticamente", autoPreview_);
+  autoT_->setToolTip("Recalcula a prévia sozinho depois de cada mudança (mais pesado em peças grandes). Desligado: só no botão Prévia.");
+  connect(autoT_, &Toggle::toggled, this, [this](bool b) { setAutoPreview(b); });
+  cp->body()->addWidget(autoT_);
+  lay->addWidget(cp);
+
   // 2. caminho
   auto* c1 = new Card("Caminho entre os pontos", "lasso");
   pathSeg_ = new Segmented({"Reto", "Superfície", "Molde"});
@@ -1731,8 +1942,16 @@ QWidget* ContourTool::createPanel() {
   c1->body()->addWidget(row({mx, my, mz}));
   lay->addWidget(c1);
 
-  // 3. prévia / forma do corte
-  auto* c2 = new Card("Prévia do recorte", "scissors");
+  // 3. editar prévia / forma do corte (aparece em "Editar prévia")
+  auto* c2 = new Card("Editar prévia", "scissors");
+  editCard_ = c2;
+  c2->setVisible(false);
+  {
+    auto* l = mutedLabel("Mudanças aqui deixam a prévia desatualizada: clique em Atualizar prévia (F5) para ver — "
+                         "ou ligue “Atualizar automaticamente”.");
+    l->setStyleSheet("color:#9fb4ff;");
+    c2->body()->addWidget(l);
+  }
   c2->body()->addWidget(mutedLabel("Tipo de recorte (deste contorno)"));
   typeSeg_ = new Segmented({"Separar", "Fenda (unida)"}, {"scissors", "knife"});
   typeSeg_->button(0)->setToolTip("Corte normal: separa o recorte do resto em peças diferentes");

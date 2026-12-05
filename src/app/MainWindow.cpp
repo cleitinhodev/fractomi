@@ -19,6 +19,7 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPointer>
 #include <QMimeData>
 #include <QPainter>
 #include <QPainterPath>
@@ -200,7 +201,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     auto sz = mainSplit_->sizes();
     if (sz.size() != 3) return;
     QSettings st;
-    st.setValue("ui/leftPanelWidth", sz[0]);
+    if (!leftCollapsed_) st.setValue("ui/leftPanelWidth", sz[0]);
     st.setValue("ui/rightPanelWidth", sz[2]);
   });
   // duplo clique na borda volta à largura padrão
@@ -216,6 +217,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   };
   mainSplit_->handle(1)->installEventFilter(new HandleReset(this, 0));
   mainSplit_->handle(2)->installEventFilter(new HandleReset(this, 2));
+  restoreLeftState();
   v->addWidget(mainSplit_, 1);
   v->addWidget(buildStatusBar());
   setCentralWidget(root);
@@ -417,13 +419,37 @@ QWidget* MainWindow::buildLeftBar() {
   bar->setMinimumWidth(180);
   bar->setMaximumWidth(360);
   auto* v = new QVBoxLayout(bar);
+  leftLay_ = v;
   v->setContentsMargins(10, 8, 10, 10);
   v->setSpacing(2);
   auto* grp = new QButtonGroup(bar);
   grp->setExclusive(true);
+  // botão pequeno para encolher a barra (só ícones) e expandir de novo
+  collapseBtn_ = new QToolButton;
+  collapseBtn_->setObjectName("collapseBtn");
+  collapseBtn_->setIcon(theme::icon("chevleft", theme::text2, 16));
+  collapseBtn_->setIconSize(QSize(16, 16));
+  collapseBtn_->setAutoRaise(true);
+  collapseBtn_->setCursor(Qt::PointingHandCursor);
+  collapseBtn_->setFixedSize(26, 22);
+  collapseBtn_->setToolTip("Encolher a barra de ferramentas (só ícones)");
+  connect(collapseBtn_, &QToolButton::clicked, this, [this] { setLeftCollapsed(!leftCollapsed_); });
+  bool firstSection = true;
   auto section = [&](const QString& t) {
     auto* l = new QLabel(t.toUpper());
     l->setObjectName("section");
+    leftSections_.push_back(l);
+    if (firstSection) {  // a 1ª seção divide a linha com o botão de encolher
+      firstSection = false;
+      auto* row = new QWidget;
+      auto* h = new QHBoxLayout(row);
+      h->setContentsMargins(0, 0, 0, 0);
+      h->setSpacing(0);
+      h->addWidget(l, 1);
+      h->addWidget(collapseBtn_, 0, Qt::AlignBottom);
+      v->addWidget(row);
+      return;
+    }
     v->addWidget(l);
   };
   auto add = [&](const QString& key) {
@@ -462,6 +488,8 @@ QWidget* MainWindow::buildLeftBar() {
   add("measure");
   v->addStretch();
   auto* help = new QToolButton;
+  helpBtn_ = help;
+  help->setToolTip("<b>Ajuda e atalhos</b> <span style='color:#9aa3b2'>(F1)</span>");
   help->setObjectName("tool");
   help->setText("  Ajuda e atalhos");
   help->setIcon(theme::icon("help", theme::text2, 18));
@@ -624,10 +652,42 @@ Tool* MainWindow::toolByKey(const QString& k) const {
   return nullptr;
 }
 
-void MainWindow::setTool(const QString& key) {
+bool MainWindow::leaveSession() {
+  if (!tool_ || !tool_->hasSession()) return true;
+  ++leavePrompts_;
+  bool discard = true;
+  if (!qApp->property("autotest").toBool() || leaveAsk_) {
+    QMessageBox box(this);
+    box.setObjectName("leaveSessionBox");
+    box.setIcon(QMessageBox::Question);
+    box.setWindowTitle("Fractomi");
+    box.setText(tool_->sessionQuestion());
+    box.setInformativeText(tool_->sessionDetail());
+    auto* d = box.addButton("Descartar", QMessageBox::DestructiveRole);
+    auto* k = box.addButton(tool_->sessionStayLabel(), QMessageBox::RejectRole);
+    box.setDefaultButton(k);
+    box.setEscapeButton(k);
+    box.exec();
+    discard = box.clickedButton() == d;
+  }
+  if (!discard) {
+    setStatus("Continuando em " + tool_->title());
+    return false;
+  }
+  tool_->endSession();
+  return true;
+}
+
+bool MainWindow::setTool(const QString& key) {
   Tool* t = toolByKey(key);
-  if (!t) return;
-  if (tool_ == t) return;
+  if (!t) return false;
+  if (tool_ == t) return true;
+  if (tool_ && !leaveSession()) {
+    // ficou na ferramenta atual: o botão clicado não fica marcado
+    if (toolBtns_.count(tool_->key())) toolBtns_[tool_->key()]->setChecked(true);
+    vp_->setFocus();
+    return false;
+  }
   if (tool_) {
     tool_->deactivate();
     disconnect(tool_, &Tool::hintsChanged, this, nullptr);
@@ -657,6 +717,12 @@ void MainWindow::setTool(const QString& key) {
   updateHints();
   resetPanelScroll();
   vp_->setFocus();
+  return true;
+}
+
+void MainWindow::revealInPanel(QWidget* w) {
+  if (!panelScroll_ || !w) return;
+  QTimer::singleShot(0, this, [this, w = QPointer<QWidget>(w)] { if (w && panelScroll_) panelScroll_->ensureWidgetVisible(w, 0, 24); });
 }
 
 void MainWindow::resetPanelScroll() {
@@ -682,7 +748,52 @@ void MainWindow::updateHints() {
   static_cast<HintsBar*>(hintsBox_)->fit();
 }
 
+void MainWindow::setLeftCollapsed(bool c, bool save) {
+  if (!leftBar_ || !mainSplit_) return;
+  bool was = leftCollapsed_;
+  leftCollapsed_ = c;
+  const int kNarrow = 58;
+  auto sz = mainSplit_->sizes();
+  int expandedW = std::clamp(QSettings().value("ui/leftPanelWidth", 212).toInt(), 180, 360);
+  for (auto& [key, b] : toolBtns_) {
+    b->setToolButtonStyle(c ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
+    b->setSizePolicy(c ? QSizePolicy::Fixed : QSizePolicy::Expanding, QSizePolicy::Fixed);
+  }
+  if (helpBtn_) {
+    helpBtn_->setToolButtonStyle(c ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
+    helpBtn_->setSizePolicy(c ? QSizePolicy::Fixed : QSizePolicy::Expanding, QSizePolicy::Fixed);
+  }
+  for (QWidget* l : leftSections_) {
+    // encolhida: os títulos viram só um espaço entre os grupos (a linha do 1º título continua para o botão)
+    auto* lab = qobject_cast<QLabel*>(l);
+    if (!lab) continue;
+    if (!lab->property("full").isValid()) lab->setProperty("full", lab->text());
+    lab->setText(c ? QString() : lab->property("full").toString());
+    lab->setFixedHeight(c ? 8 : QWIDGETSIZE_MAX);
+    lab->setMinimumHeight(0);
+  }
+  if (!leftSections_.empty()) leftSections_.front()->setFixedHeight(c ? 22 : QWIDGETSIZE_MAX);
+  if (leftLay_) leftLay_->setContentsMargins(c ? 7 : 10, 8, c ? 7 : 10, 10);
+  collapseBtn_->setIcon(theme::icon(c ? "chevright" : "chevleft", theme::text2, 16));
+  collapseBtn_->setToolTip(c ? "Expandir a barra de ferramentas (mostrar os nomes)" : "Encolher a barra de ferramentas (só ícones)");
+  leftBar_->setMinimumWidth(c ? kNarrow : 180);
+  leftBar_->setMaximumWidth(c ? kNarrow : 360);
+  if (sz.size() == 3 && was != c) {
+    int total = sz[0] + sz[1] + sz[2];
+    sz[0] = c ? kNarrow : expandedW;
+    sz[1] = std::max(200, total - sz[0] - sz[2]);
+    mainSplit_->setSizes(sz);
+  }
+  mainSplit_->handle(1)->setEnabled(!c);
+  mainSplit_->handle(1)->setToolTip(c ? "Barra encolhida — clique na seta para expandir" : "Arraste para mudar a largura do painel (duplo clique: largura padrão)");
+  leftBar_->updateGeometry();
+  if (save) QSettings().setValue("ui/leftCollapsed", c);
+}
+
+void MainWindow::restoreLeftState() { setLeftCollapsed(QSettings().value("ui/leftCollapsed", false).toBool(), false); }
+
 void MainWindow::resetPanelWidth(int which) {
+  if (which == 0 && leftCollapsed_) setLeftCollapsed(false);
   auto sz = mainSplit_->sizes();
   if (sz.size() != 3) return;
   int def = which == 0 ? 212 : 344;
@@ -775,6 +886,7 @@ void MainWindow::replaceWith(int i, std::vector<std::pair<Mesh, QString>> parts,
 // ------------------------------------------------------------------ arquivos
 void MainWindow::openFiles(const QStringList& all) {
   if (all.isEmpty()) return;
+  if (!leaveSession()) return;
   QStringList files;
   QString proj;
   for (const QString& f : all) {
@@ -1212,6 +1324,7 @@ void MainWindow::closeEvent(QCloseEvent* e) {
     e->ignore();
     return;
   }
+  if (!leaveSession()) { e->ignore(); return; }
   if (!confirmDiscard("sair")) { e->ignore(); return; }
   e->accept();
 }
