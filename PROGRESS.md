@@ -93,5 +93,15 @@ Regras: trabalhar só neste branch; não mexer em main, v1.1.0, v1.2.0, tags/rel
       modos superfície / atravessar tudo / até profundidade (sólido de corte + booleana), folga (kerf), inverter lado,
       linha aberta como faca curva, espelho, dicas de erro; tentativas automáticas mais suaves se o traçado fiel falhar.
 - [x] Testes core: 316 ok (laço em zigue-zague e estrela aguda que falhavam no corte antigo agora cortam fechados)
-- [ ] Ferramenta: prévia ao fechar, painel com controles, alças do molde, teclas, salvar/abrir contorno, desfazer na sessão
-- [ ] Autoteste GUI + capturas, Ajuda/README/LEIA-ME, versão 1.3.0, pacote, wine, release
+- [x] Ferramenta (ToolContour.cpp): prévia em segundo plano ao fechar/terminar linha (resto + recorte laranja + superfície de
+      corte), painel completo (caminho, suavização, desembaraçar, encaixe, canto/suave, alças automáticas, espelhar X/Y/Z,
+      profundidade, direção, tampa, bojo, deslocar, folga, manter, inverter, afastar, diagnóstico), alças do molde arrastáveis,
+      duplo clique insere/alterna canto, dica de erro na vista, teclas, salvar/abrir .json, desfazer/refazer na sessão (Tool::localUndo)
+- [x] Correções: grade do desembaraço 2D (4 s → 55 ms), vizinhança por comprimento de caminho (picos agudos não são "nós"),
+      deslocar pela normal da superfície, tentativas mais suaves, saída das booleanas sem solda quando fecha melhor,
+      contorno antigo descartado se o documento mudou com outra ferramenta ativa
+- [x] Autoteste seção 14 (31 verificações) + ajuda: seção nova "Prévia e molde do contorno" (28 seções, 6 imagens)
+- [x] Testes: core 316 ok (Linux e wine), GUI 108 ok / 0 falhas (Linux e wine), abrir no wine ok
+- [x] Pacote Fractomi-1.3.0-Windows-x64.zip + SHA256SUMS.txt; capturas em fractomi-entrega/v1.3.0/capturas
+- Limites: "folga" só vale em Atravessar/Profundidade; direção da vista é capturada ao fechar (botão "Usar vista atual");
+  tampa abaulada muito forte pode encostar na peça (aviso no diagnóstico).
