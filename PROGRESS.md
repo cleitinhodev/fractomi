@@ -110,4 +110,5 @@ Regras: trabalhar só neste branch; não mexer em main, v1.1.0, v1.2.0, tags/rel
 - [x] núcleo: `loopcut::computeMany` (contornos em sequência, cada um na parte onde estão seus pontos; manter por contorno; avisos de sobreposição; erro claro se a parte foi descartada) + 13 testes
 - [x] ContourTool: lista de contornos, seleção, novo contorno, isolamento, ajustes por contorno
 - [x] prévia colorida + rótulos, recortar todos/só o selecionado, salvar/abrir v2 (autotestes antigos: 0 falhas)
-- [ ] autotestes GUI (inclui isolamento), ajuda, README, LEIA-ME, versão 1.4.0, release
+- [x] autotestes GUI (138 ok, inclui isolamento), ajuda "Vários contornos" (29 seções), README, LEIA-ME, versão 1.4.0
+- [ ] wine, zip, pre-release
