@@ -289,6 +289,23 @@ QColor ContourTool::colorOf(int k) const {
   if (k < 0 || k >= int(cs_.size())) return kPiece;
   return kPalette[size_t(cs_[k].color) % (sizeof(kPalette) / sizeof(kPalette[0]))];
 }
+QString ContourTool::freeName() const {  // menor "Contorno N" livre (N ≥ quantidade + 1)
+  for (int n = int(cs_.size()) + 1;; ++n) {
+    QString c = QString("Contorno %1").arg(n);
+    bool used = false;
+    for (int k = 0; k < int(cs_.size()); ++k) used |= nameOf(k) == c;
+    if (!used) return c;
+  }
+}
+int ContourTool::freeColor() const {
+  int np = int(sizeof(kPalette) / sizeof(kPalette[0]));
+  for (int c = 0; c < np; ++c) {
+    bool used = false;
+    for (auto& s : cs_) used |= s.color % np == c;
+    if (!used) return c;
+  }
+  return int(cs_.size());
+}
 bool ContourTool::ready(const CState& s) { return (s.closed && s.pts.size() >= 3) || (s.line && s.pts.size() >= 2); }
 bool ContourTool::anyPts() const {
   if (!pts_.empty()) return true;
@@ -409,8 +426,8 @@ void ContourTool::newContour() {
   n.prm.flip = false;
   n.dirMode = dirMode_;
   n.dirVec = dirVec_;
-  n.name = QString("Contorno %1").arg(nextNum_++);
-  n.color = nextColor_++;
+  n.name = freeName();
+  n.color = freeColor();
   n.uid = nextUid_++;
   cs_.push_back(n);
   loadActive(int(cs_.size()) - 1);
@@ -442,10 +459,9 @@ void ContourTool::duplicateActive(bool mirrorX) {
   }
   pushUndo();
   n.name = nameOf(cur_) + (mirrorX ? " espelhado" : " (cópia)");
-  n.color = nextColor_++;
+  n.color = freeColor();
   n.uid = nextUid_++;
   n.visible = true;
-  ++nextNum_;
   cs_.push_back(n);
   loadActive(int(cs_.size()) - 1);
   schedulePreview();
@@ -1535,13 +1551,13 @@ QWidget* ContourTool::createPanel() {
   auto* dm = makeButton("Espelhar cópia", "mirror");
   dm->setToolTip("Cria um novo contorno espelhado em X (ex.: o outro braço)");
   connect(dm, &QPushButton::clicked, this, [this] { duplicateActive(true); });
-  cl->body()->addWidget(row({rn, dp, dm}));
   auto* vi = makeButton("Mostrar/ocultar", "eye");
   connect(vi, &QPushButton::clicked, this, [this] { storeActive(); setContourVisible(cur_, !cs_[cur_].visible); });
   auto* rm = makeButton("Excluir", "trash");
   rm->setToolTip("Exclui o contorno selecionado (Esc)");
   connect(rm, &QPushButton::clicked, this, &ContourTool::removeActive);
-  cl->body()->addWidget(row({vi, rm}));
+  cl->body()->addWidget(row({rn, dp, rm}));
+  cl->body()->addWidget(row({dm, vi}));
   auto* all = makeButton("Aplicar estes ajustes a todos", "check");
   all->setToolTip("Copia caminho, profundidade, tampa, bojo, deslocamento, folga, lado e o que manter do contorno selecionado para todos");
   connect(all, &QPushButton::clicked, this, &ContourTool::applyToAll);

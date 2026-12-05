@@ -32,6 +32,7 @@
 #include <QSplitter>
 #include <QTreeWidget>
 #include <QKeyEvent>
+#include <QListWidget>
 #include <glm/gtx/euler_angles.hpp>
 
 using namespace r3d;
@@ -468,7 +469,7 @@ bool MainWindow::autotest(const QString& dir) {
     // ajuda
     showHelp("connectors");
     HelpWindow* hw = helpWindow();
-    L.check(hw && hw->isVisible() && hw->sectionCount() >= 28, QString("ajuda aberta com %1 seções").arg(hw ? hw->sectionCount() : 0));
+    L.check(hw && hw->isVisible() && hw->sectionCount() >= 29, QString("ajuda aberta com %1 seções").arg(hw ? hw->sectionCount() : 0));
     int missing = 0, imgs = 0;
     QRegularExpression re(":/help/([a-z_0-9]+)\\.png");
     for (auto& sec : helpSections())
@@ -1429,6 +1430,230 @@ bool MainWindow::autotest(const QString& dir) {
     L.check(onVert, "encaixe: ponto cai num vértice ou aresta da malha");
     t->snapT_->setChecked(false);
     t->clear();
+  }
+
+  // 15. v1.4.0 — vários contornos (cada um com seus ajustes; isolamento ao fechar; recortar todos/selecionado)
+  {
+    L.line("== v1.4.0: vários contornos");
+    auto key = [&](int k, Qt::KeyboardModifiers m = Qt::NoModifier) {
+      QKeyEvent ev(QEvent::KeyPress, k, m);
+      QApplication::sendEvent(vp_, &ev);
+      pump(30);
+    };
+    ContourTool* t = nullptr;
+    auto waitMany = [&] {
+      QElapsedTimer w;
+      w.start();
+      do pump(30);
+      while ((t->computing_ || (t->debounce_ && t->debounce_->isActive()) || t->prevGen_ != t->gen_) && w.elapsed() < 90000);
+      pump(250);
+      return t->many_ && t->prevGen_ == t->gen_;
+    };
+    auto allOk = [&] {
+      if (!t->many_) return false;
+      for (auto& r : t->many_->per)
+        if (!r.ok) return false;
+      return !t->many_->per.empty();
+    };
+    auto surf = [&](vec3 p) {
+      Hit h;
+      if (doc_->count() && doc_->part(0)->bvh && doc_->part(0)->bvh->raycast(p, vec3(0, 1, 0), h)) return h.p;
+      return p;
+    };
+    auto hexPt = [&](float cx, float cz, float r, float i) {
+      float a = i / 6.0f * 6.2831853f;
+      return surf(vec3(cx + r * std::cos(a), -60, cz + r * std::sin(a)));
+    };
+    vec3 c(22, 0, 82);
+    vec3 axis = vec3(glm::rotate(mat4(1), glm::radians(145.0f), vec3(0, 1, 0)) * glm::vec4(0, 0, 1, 0));
+    vec3 u = glm::normalize(glm::cross(axis, vec3(0, 1, 0))), v = glm::cross(axis, u);
+    fresh();
+    setTool("contour");
+    t = static_cast<ContourTool*>(tool_);
+    doc_->ensureCaches(0);
+    double vol0 = doc_->part(0)->mesh->volume();
+    vp_->viewFrom(vec3(0, -1, 0), false);
+    vp_->cam.setTargetDist(vec3(0, -40, 72), 90);
+    idle(200);
+    t->prm_ = loopcut::Params();  // ajustes padrão (a seção anterior deixou "Atravessar")
+    t->syncPanel();
+    const float ax = -5.5f, bx = 5.5f, cz = 72, hr = 3.5f;
+    // a) contorno 1: hexágono à esquerda do peito, fechado no 1º ponto
+    for (int i = 0; i < 6; ++i) click(vp_, proj(hexPt(ax, cz, hr, i)));
+    click(vp_, proj(hexPt(ax, cz, hr, 0)));
+    L.check(t->closed_ && t->pts_.size() == 6 && t->contourCount() == 1, QString("contorno 1 fechado (%1 pontos)").arg(t->pts_.size()));
+    std::vector<vec3> c1;
+    for (auto& q : t->pts_) c1.push_back(q.p);
+    // b) clicar na peça fora do contorno pronto começa o contorno 2 (sem perder o 1)
+    click(vp_, proj(hexPt(bx, cz, hr, 0)));
+    L.check(t->contourCount() == 2 && t->current() == 1 && t->pts_.size() == 1 && t->cs_[0].closed && t->cs_[0].pts.size() == 6,
+            "clicar fora do contorno pronto começa o Contorno 2 e mantém o Contorno 1");
+    click(vp_, proj(hexPt(bx, cz, hr, 1)));
+    click(vp_, proj(hexPt(bx, cz, hr, 2)));
+    // c) ISOLAMENTO: clicar exatamente sobre o 1º ponto (e o traço) do Contorno 1 só adiciona pontos ao Contorno 2
+    click(vp_, proj(c1[0]));
+    bool iso1 = t->current() == 1 && t->pts_.size() == 4 && !t->closed_ && t->cs_[0].pts.size() == 6 && t->cs_[0].closed;
+    QPointF mid1 = proj(glm::mix(c1[2], c1[3], 0.5f));
+    click(vp_, mid1);
+    bool iso2 = t->current() == 1 && t->pts_.size() == 5 && !t->closed_ && t->cs_[0].pts.size() == 6;
+    bool same1 = true;
+    for (size_t i = 0; i < 6; ++i) same1 &= glm::distance(t->cs_[0].pts[i].p, c1[i]) < 1e-5f;
+    L.check(iso1 && iso2 && same1, "isolamento: clique no 1º ponto/traço do Contorno 1 vira ponto do Contorno 2; o 1 não muda nem fecha o 2");
+    key(Qt::Key_Backspace);
+    key(Qt::Key_Backspace);
+    for (int i = 3; i < 6; ++i) click(vp_, proj(hexPt(bx, cz, hr, i)));
+    L.check(!t->closed_ && t->pts_.size() == 6, "Contorno 2 segue aberto com 6 pontos");
+    click(vp_, proj(c1[0]));  // de novo no 1º ponto do Contorno 1: não fecha o 2
+    bool notClosedByOther = !t->closed_ && t->pts_.size() == 7;
+    key(Qt::Key_Backspace);
+    click(vp_, proj(hexPt(bx, cz, hr, 0)));  // o próprio 1º ponto fecha
+    L.check(notClosedByOther && t->closed_ && t->pts_.size() == 6 && t->cs_[0].pts.size() == 6,
+            "Contorno 2 fecha só no próprio 1º ponto (o 1º ponto do Contorno 1 não fecha o 2)");
+    // d) laço livre também isolado: soltar sobre o 1º ponto do Contorno 1 não fecha o contorno novo
+    t->modeSeg_->setIndex(1, false);
+    {
+      std::vector<QPointF> path;
+      vec3 a(0, -60, 62), b(c1[0].x, -60, c1[0].z);
+      for (int k = 0; k <= 24; ++k) path.push_back(proj(surf(glm::mix(a, b, k / 24.0f) + vec3(std::sin(k * 0.4f) * 2.5f, 0, 0))));
+      path.push_back(proj(c1[0]));
+      stroke(vp_, path);
+      L.line(QString("  laço: %1 pontos de mouse, %2 pontos no contorno").arg(path.size()).arg(t->pts_.size()));
+    }
+    pump(100);
+    L.check(t->contourCount() == 3 && t->current() == 2 && !t->closed_ && t->pts_.size() >= 3 && t->cs_[0].pts.size() == 6 && t->cs_[0].closed,
+            QString("laço livre do Contorno 3 não fecha no ponto de outro contorno (%1 pontos)").arg(t->pts_.size()));
+    key(Qt::Key_Escape);
+    L.check(t->contourCount() == 2 && t->cs_[1].closed, "Esc exclui só o contorno selecionado (ficam 2)");
+    t->modeSeg_->setIndex(0, false);
+    // e) ajustes próprios por contorno: 1 = profundidade 4 mm, 2 = tampa abaulada
+    t->list_->setCurrentRow(0);
+    pump(50);
+    L.check(t->current() == 0, "selecionar Contorno 1 na lista");
+    t->depthSeg_->setIndex(2, false);
+    t->depth_->setValue(4, false);
+    t->list_->setCurrentRow(1);
+    pump(50);
+    bool own = t->current() == 1 && t->prm_.mode == loopcut::Mode::Surface && t->cs_[0].prm.mode == loopcut::Mode::Depth;
+    t->capSeg_->setIndex(1, false);
+    t->bulge_->setValue(40, false);
+    L.check(own && t->depthSeg_->index() == 0 && t->cs_[0].prm.cap == loopcut::Cap::Flat,
+            QString("cada contorno guarda os próprios ajustes (o painel edita o selecionado) [cur %1 modo %2/%3 seg %4 tampa1 %5]")
+                .arg(t->current()).arg(int(t->prm_.mode)).arg(int(t->cs_[0].prm.mode)).arg(t->depthSeg_->index()).arg(int(t->cs_[0].prm.cap)));
+    // f) clicar num contorno na peça seleciona
+    click(vp_, proj(c1[1]));
+    L.check(t->current() == 0 && t->depthSeg_->index() == 2, "clicar no Contorno 1 na peça o seleciona (painel mostra os ajustes dele)");
+    // g) contorno 3 em outra área (braço direito), com Shift+N
+    key(Qt::Key_N, Qt::ShiftModifier);
+    L.check(t->contourCount() == 3 && t->current() == 2 && t->pts_.empty(), "Shift+N começa o Contorno 3");
+    for (int i = 0; i < 12; ++i) {
+      float a = i / 12.0f * 6.2831853f;
+      vec3 dir = u * std::cos(a) + v * std::sin(a);
+      Hit h;
+      if (doc_->part(0)->bvh->raycast(c + axis * 8.0f + dir * 9.0f, -dir, h, 9.0f)) t->pts_.push_back({h.p, int(h.tri)});
+    }
+    t->closeLoop();
+    t->depthSeg_->setIndex(0, false);
+    t->capSeg_->setIndex(0, false);
+    t->renameContour(2, "Braço direito");
+    bool got = waitMany();
+    L.check(got && t->many_->per.size() == 3 && allOk(), "prévia dos 3 contornos juntos: todos ok " + (got ? QString::fromStdString(t->many_->error) : QString()));
+    L.check(t->nameOf(2) == "Braço direito" && t->list_->item(2)->text() == "Braço direito", "renomear contorno");
+    L.check(t->gpuHas_ && t->pieceN_ == 3 && t->pieceCol_[0] != t->pieceCol_[1] && t->pieceCol_[1] != t->pieceCol_[2], "cada recorte na cor do seu contorno");
+    bool noOv = true;
+    for (auto& o : t->many_->overlap) noOv &= o.empty();
+    L.check(noOv && t->diag_->text().contains("Todos os contornos"), "diagnóstico por contorno, sem sobreposição");
+    vp_->viewFrom(vec3(0.35f, -1, 0.25f), false);
+    vp_->cam.setTargetDist(vec3(10, -20, 76), 120);
+    idle(200);
+    shot("v14_tres_contornos");
+    {  // painel da direita (lista de contornos + diagnóstico por contorno)
+      QWidget* w = t->list_;
+      while (w->parentWidget() && !qobject_cast<QScrollArea*>(w->parentWidget()->parentWidget())) w = w->parentWidget();
+      pump(150);
+      QString fn = QString("%1/%2_v14_painel_contornos.png").arg(dir).arg(++shotN, 2, 10, QChar('0'));
+      w->grab().save(fn);
+      L.line("captura: " + QFileInfo(fn).fileName());
+    }
+    // h) duplicar espelhado, excluir, desfazer/refazer na sessão, mostrar/ocultar
+    t->duplicateActive(true);
+    bool dup = t->contourCount() == 4 && t->current() == 3 && !t->pts_.empty() && t->pts_[0].p.x < -10;
+    t->removeActive();
+    bool del = t->contourCount() == 3;
+    t->localUndo(false);
+    bool und = t->contourCount() == 4;
+    t->localUndo(true);
+    L.check(dup && del && und && t->contourCount() == 3, "duplicar espelhado, excluir e desfazer/refazer com vários contornos");
+    t->setContourVisible(1, false);
+    got = waitMany();
+    L.check(got && t->many_->per.size() == 2 && t->list_->item(1)->checkState() == Qt::Unchecked, "ocultar contorno tira ele da prévia e do recorte");
+    t->list_->item(1)->setCheckState(Qt::Checked);
+    got = waitMany();
+    L.check(got && t->many_->per.size() == 3 && allOk(), "mostrar de novo (pela lista)");
+    // i) salvar/abrir os 3 contornos (.json versão 2)
+    QString cf = dir + "/contornos_v14.json";
+    bool sv = t->saveTo(cf);
+    // j) recortar todos (Enter): um único passo de desfazer
+    t->selectContour(0);
+    key(Qt::Key_Return);
+    idle();
+    double vs = 0;
+    for (auto& p : doc_->parts()) vs += p.mesh->volume();
+    L.check(doc_->count() == 4 && allSolid() && std::abs(vs - vol0) < vol0 * 5e-3,
+            QString("Recortar todos: resto + 3 recortes, peças fechadas, volume conservado (%1 peças)").arg(doc_->count()));
+    bool names = doc_->count() == 4 && doc_->part(3)->name.contains("Braço direito");
+    L.check(names, "peças nomeadas pelo contorno");
+    shot("v14_recortado_todos");
+    doc_->undo();
+    idle();
+    L.check(doc_->count() == 1, "um Ctrl+Z desfaz o recorte dos 3 contornos");
+    // k) abrir de novo e recortar só o selecionado; os outros passam para a peça que fica
+    doc_->select(0);
+    bool ld = t->loadFrom(cf);
+    QFile::remove(cf);
+    L.check(sv && ld && t->contourCount() == 3 && t->nameOf(2) == "Braço direito" && t->cs_[0].prm.mode == loopcut::Mode::Depth &&
+                t->cs_[1].prm.cap == loopcut::Cap::Dome,
+            "salvar e abrir vários contornos (.json v2) com nomes e ajustes");
+    got = waitMany();
+    t->selectContour(1);
+    t->applySelected();
+    idle();
+    pump(200);
+    L.check(doc_->count() == 2 && t->contourCount() == 2 && t->nameOf(0) == "Contorno 1" && t->nameOf(1) == "Braço direito" &&
+                t->partId_ == doc_->part(0)->id,
+            QString("Recortar só o selecionado: 2 peças; os outros %1 contornos continuam na peça").arg(t->contourCount()));
+    got = waitMany();
+    L.check(got && t->many_->per.size() == 2 && allOk(), "contornos restantes seguem prontos na peça nova");
+    shot("v14_restantes");
+    key(Qt::Key_Return);
+    idle();
+    L.check(doc_->count() == 4 && allSolid(), "depois recorta os restantes: 4 peças fechadas");
+    doc_->undo();
+    idle();
+    doc_->undo();
+    idle();
+    L.check(doc_->count() == 1, "desfazer volta a peça inteira");
+    // l) sobreposição: avisa no contorno e recorta em sequência
+    t->clear();
+    vp_->viewFrom(vec3(0, -1, 0), false);
+    vp_->cam.setTargetDist(vec3(0, -40, 72), 90);
+    idle(200);
+    for (int i = 0; i < 6; ++i) click(vp_, proj(hexPt(-2.5f, cz, 4.5f, i)));
+    click(vp_, proj(hexPt(-2.5f, cz, 4.5f, 0)));
+    t->newContour();
+    for (int i = 0; i < 6; ++i) click(vp_, proj(hexPt(2.5f, cz, 4.5f, i + 0.5f)));
+    click(vp_, proj(hexPt(2.5f, cz, 4.5f, 0.5f)));
+    got = waitMany();
+    bool ov = got && t->many_->overlap.size() == 2 && !t->many_->overlap[1].empty();
+    L.check(ov && t->diag_->text().contains("sobrep") && t->contourCount() == 2 && t->closed_,
+            "contornos sobrepostos: aviso no diagnóstico do contorno");
+    shot("v14_sobreposicao");
+    L.check(got && (t->many_->ok || !t->many_->error.empty()), "sobreposição: recorte em sequência ou motivo claro");
+    // m) aplicar os mesmos ajustes a todos
+    t->depthSeg_->setIndex(1, false);
+    t->applyToAll();
+    L.check(t->cs_[0].prm.mode == loopcut::Mode::Through && t->cs_[1].prm.mode == loopcut::Mode::Through, "aplicar estes ajustes a todos");
+    t->clear();
+    L.check(t->contourCount() == 1 && t->pts_.empty(), "descartar tudo volta a um contorno vazio");
   }
 
   // 11. desempenho de desenho com malha grande

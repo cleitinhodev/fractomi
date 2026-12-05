@@ -29,4 +29,8 @@
   <file alias="contorno_profundidade.png">help/contorno_profundidade.png</file>
   <file alias="contorno_linha.png">help/contorno_linha.png</file>
   <file alias="contorno_dica.png">help/contorno_dica.png</file>
+  <file alias="contorno_varios.png">help/contorno_varios.png</file>
+  <file alias="contorno_painel.png">help/contorno_painel.png</file>
+  <file alias="contorno_restantes.png">help/contorno_restantes.png</file>
+  <file alias="contorno_sobreposicao.png">help/contorno_sobreposicao.png</file>
 </qresource></RCC>

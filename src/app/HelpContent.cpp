@@ -206,10 +206,45 @@ problema fica em <b>vermelho</b> e o cruzamento é marcado com um X.</p>
 <ul>
 <li><b>Ctrl+Z / Ctrl+Shift+Z</b> desfazem e refazem as edições do contorno (pontos, alças, espelho…).</li>
 <li><b>Salvar contorno…</b> / <b>Abrir contorno…</b> guardam o contorno e os ajustes num arquivo .json para reutilizar.</li>
+<li>Para recortar <b>várias áreas</b> de uma vez, veja <b>Vários contornos</b>.</li>
 <li>Teclas: Enter recorta · Esc descarta · W caminho · D profundidade · N tampa · I inverte · X espelha · E afasta ·
 Delete apaga o ponto sob o mouse.</li>
 </ul>
 )" TIP("Se o corte falhar com a tampa, tente “Suavização” maior, “Desembaraçar automaticamente” ou o modo “Atravessar”, que sempre fecha as peças.")},
+
+{"contourmulti", "Vários contornos (recortar várias áreas)", "layers", R"(
+<h1>Vários contornos de uma vez</h1>
+<p>Às vezes a peça precisa ser recortada em <b>áreas diferentes</b> (os dois braços, um rebaixo no peito…). Depois de fechar
+um laço, faça outro <b>sem perder o primeiro</b>: cada contorno tem os <b>próprios ajustes</b> e todos aparecem juntos na prévia,
+cada um na sua cor e com o nome ao lado.</p>
+)" IMG("contorno_varios", "Três contornos com ajustes diferentes: rebaixo (laranja), tampa abaulada (verde) e o braço (roxo).") R"(
+<h3>Como fazer</h3>
+<ol>
+<li>Feche o primeiro contorno (clique no 1º ponto). A prévia aparece.</li>
+<li>Comece outro: <b>clique na peça fora do contorno pronto</b>, ou use <b>+ Novo contorno</b> (Shift+N).</li>
+<li>Cada contorno <b>fecha sozinho</b>: o Contorno 2 só fecha no <b>próprio</b> 1º ponto. Enquanto você desenha, os pontos e o
+traço dos outros contornos são ignorados — clicar em cima deles só adiciona um ponto ao contorno atual.</li>
+<li>Para editar outro contorno, selecione-o na lista <b>Contornos</b> (à direita) ou clique nele na peça (com o atual fechado).
+Os ajustes do painel (caminho, profundidade, tampa, bojo, deslocar, folga, lado, o que manter…) valem só para o selecionado.</li>
+<li><b>Recortar todos</b> (Enter) aplica todos os contornos prontos em <b>um único passo</b> de desfazer.
+<b>Recortar só o selecionado</b> corta apenas ele; os outros continuam marcados na peça que fica.</li>
+</ol>
+)" IMG("contorno_painel", "Painel: lista de contornos (cor, nome, mostrar/ocultar) e diagnóstico de cada um.") R"(
+<h3>Lista de contornos</h3>
+<ul>
+<li><b>Renomear</b> (ou duplo clique no nome), <b>Mostrar/ocultar</b> (a caixinha; oculto fica fora do recorte),
+<b>Duplicar</b>, <b>Espelhar cópia</b> (cria o contorno do outro lado, ex.: o outro braço) e <b>Excluir</b> (Esc).</li>
+<li><b>Aplicar estes ajustes a todos</b> copia os ajustes do selecionado para todos os contornos.</li>
+<li>Contornos abertos ou ocultos não entram no recorte (o diagnóstico avisa).</li>
+<li>Ctrl+Z / Ctrl+Shift+Z desfazem também criar, excluir e duplicar contornos. <b>Salvar contorno…</b> guarda todos num .json.</li>
+</ul>
+)" IMG("contorno_restantes", "Depois de “Recortar só o selecionado”: os outros contornos continuam prontos na peça que ficou.") R"(
+<h3>Contornos que se cruzam</h3>
+<p>Os contornos são recortados <b>em sequência</b>, na ordem da lista, cada um na parte onde estão os seus pontos. Se dois se
+cruzam ou encostam, o diagnóstico do contorno mostra <b>⚠ sobreposição</b>; o segundo corta a parte que sobrou do primeiro.
+Se um contorno ficar sobre uma parte que outro descartou (“O que manter”), aparece o motivo e a dica.</p>
+)" IMG("contorno_sobreposicao", "Dois contornos sobrepostos: aviso no diagnóstico e recorte em sequência.") R"(
+)" TIP("Com um contorno só, tudo funciona exatamente como antes.")},
 
 {"brush", "Pincel de recorte (B)", "brush", R"(
 <h1>Pincel de recorte <span class=key>B</span></h1>
@@ -649,6 +684,7 @@ coração pulsando. Desligue em computadores mais fracos: sem efeitos, <b>nenhum
 <tr><td>)" K("Ctrl+Z") R"( / )" K("Ctrl+Shift+Z") R"(</td><td>Desfazer / refazer edição</td><td>)" K("C") R"( / duplo clique</td><td>Canto vivo / suave</td></tr>
 <tr><td>)" K("I") R"(</td><td>Inverter lado</td><td>)" K("W") R"( / )" K("D") R"( / )" K("N") R"(</td><td>Caminho / profundidade / tampa</td></tr>
 <tr><td>)" K("[ ]") R"(</td><td>Bojo − / +</td><td>)" K("X") R"( / )" K("E") R"(</td><td>Espelhar / afastar recorte</td></tr>
+<tr><td>)" K("Shift+N") R"( / clique fora do contorno pronto</td><td>Novo contorno</td><td>)" K("Esc") R"( (vários)</td><td>Excluir o contorno selecionado</td></tr>
 </table>
 )"},
 
@@ -683,6 +719,7 @@ centraliza sozinho e entra mais fácil.</li>
 <table class=grid>
 <tr><th>Problema</th><th>O que fazer</th></tr>
 <tr><td>“O plano não atravessa a peça”</td><td>Clique na peça para levar o plano até ela, ou aumente o tamanho do retângulo.</td></tr>
+<tr><td>Cliquei para fechar o 2º contorno e ele não fechou</td><td>Cada contorno fecha só no <b>próprio</b> 1º ponto (círculo azul). Clicar em pontos de outro contorno apenas adiciona pontos ao atual.</td></tr>
 <tr><td>Não consigo clicar na face de corte para pôr encaixe</td><td>Esconda a outra metade com o <b>olho</b> na lista de peças: o clique só acerta peças visíveis.</td></tr>
 <tr><td>O corte/booleana falhou ou a peça ficou com buracos</td><td>A malha original não era estanque. Use <b>Verificar e reparar → Reparar automaticamente</b> e tente de novo.</td></tr>
 <tr><td>Faces vermelhas na vista</td><td>É o lado de dentro da malha: buraco ou normais invertidas. Repare a peça.</td></tr>

@@ -313,6 +313,8 @@ class ContourTool : public Tool {
   void removePoint(int i);
   // vários contornos
   QString nameOf(int k) const;
+  QString freeName() const;
+  int freeColor() const;
   QColor colorOf(int k) const;
   std::vector<CState> states() const;  // todos, com o selecionado atualizado
   void storeActive();

@@ -53,6 +53,9 @@ para booleanas robustas e garante que **toda peça cortada sai estanque** (fecha
 
 Todas as versões: **[Releases](https://github.com/cleitinhodev/fractomi/releases)**.
 
+> 🧪 **Versão de teste 1.4.0** (pré-lançamento): [`Fractomi-1.4.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v1.4.0/Fractomi-1.4.0-Windows-x64.zip)
+> — **vários contornos** de uma vez: cada laço com os próprios ajustes, prévia colorida, recortar todos ou só o selecionado. Veja [Novidades da 1.4.0](#-novidades-da-140).
+>
 > 🧪 **Versão de teste 1.3.0** (pré-lançamento): [`Fractomi-1.3.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v1.3.0/Fractomi-1.3.0-Windows-x64.zip)
 > — contorno/laço com **prévia editável**: segue a superfície, bojo, molde com alças, profundidade, linha como faca. Veja [Novidades da 1.3.0](#-novidades-da-130).
 >
@@ -61,6 +64,26 @@ Todas as versões: **[Releases](https://github.com/cleitinhodev/fractomi/release
 >
 > 🧪 **Versão de teste 1.1.0** (pré-lançamento): [`Fractomi-1.1.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v1.1.0/Fractomi-1.1.0-Windows-x64.zip)
 > — projetos `.fractomi`, camadas com pastas e bloqueio, exportação em lote. Veja [Novidades da 1.1.0](#-novidades-da-110).
+
+## 🆕 Novidades da 1.4.0
+
+- **Vários contornos na mesma peça**: depois de fechar um laço, comece outro **sem perder o primeiro** — clique na peça fora
+  do contorno pronto ou use **+ Novo contorno** (Shift+N). Ideal para recortar áreas diferentes (os dois braços, um rebaixo…).
+- **Ajustes por contorno**: a lista **Contornos** à direita (Contorno 1, Contorno 2…) seleciona qual contorno o painel edita —
+  caminho, profundidade, tampa, bojo, deslocar, folga, lado, o que manter. Clicar num contorno na peça também o seleciona.
+- **Cada contorno fecha sozinho**: o Contorno 2 só fecha no próprio 1º ponto; pontos e traços dos outros contornos são ignorados
+  enquanto você desenha (nada de “grudar” no laço anterior).
+- **Prévia de todos juntos**, cada recorte na sua cor e com o nome ao lado; **diagnóstico por contorno** (✓, ✗ com dica,
+  ⚠ sobreposição).
+- **Recortar todos** (Enter) em **um único passo de desfazer**, ou **Recortar só o selecionado** — os outros continuam marcados
+  na peça que fica.
+- **Renomear, mostrar/ocultar, duplicar, espelhar cópia (o outro braço), excluir** e **aplicar estes ajustes a todos**.
+- Contornos que se cruzam são recortados **em sequência** com aviso; **Ctrl+Z** da edição e **Salvar/Abrir contorno** (.json)
+  agora guardam todos os contornos (arquivos da 1.3 continuam abrindo). Com um contorno só, tudo funciona como antes.
+
+| | |
+|---|---|
+| ![Vários contornos](docs/images/contornos-varios.png) <br> **Três contornos com ajustes diferentes** | ![Painel](docs/images/contornos-painel.png) <br> **Lista de contornos e diagnóstico** |
 
 ## 🆕 Novidades da 1.3.0
 
@@ -343,9 +366,11 @@ vertices/edges/faces with extrude, subdivide, knife, dissolve and merge, an inte
 models, and mesh-health warnings with one-click "close mesh automatically", also offered when exporting. Version 1.3.0 (pre-release) turns the
 surface contour/lasso into an editable cut: the path follows the surface, closing the loop shows a live preview (domed/flat/follow-points cap,
 bulge, through-all or to-depth, offset, kerf, side to keep, editable spline with handles, mirror, snap, save/load, in-session undo), sharp or
-self-crossing loops are untangled automatically, and failures explain why with a hint. Every cut part comes out watertight.
+self-crossing loops are untangled automatically, and failures explain why with a hint. Version 1.4.0 (pre-release) allows several
+contours on the same part, each with its own settings (a contour list on the right; each loop closes only on its own first point),
+previews them together in distinct colours and cuts all of them in one undo step, or only the selected one. Every cut part comes out watertight.
 It is written in C++20 with Qt 6/OpenGL and the Manifold geometry kernel. The UI and the built-in
-tutorial (F1, searchable, 28 sections) are in Portuguese; the neon animated look can be turned off in Preferences.
+tutorial (F1, searchable, 29 sections) are in Portuguese; the neon animated look can be turned off in Preferences.
 
 - **Download:** see [Releases](https://github.com/cleitinhodev/fractomi/releases) — Windows x64 zip (portable) and Linux x64 tar.gz.
 - **Build:** `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && ninja -C build` (Qt 6.5+, C++20). See [Compilar](#-compilar).

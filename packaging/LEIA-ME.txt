@@ -1,4 +1,4 @@
-FRACTOMI 1.3.0 — corte, encaixes e preparo de modelos 3D para impressão
+FRACTOMI 1.4.0 — corte, encaixes e preparo de modelos 3D para impressão
 =======================================================================
 Desenvolvido por: CleitinhoDEV
 Site: https://www.bugzinho.com/   ·   Apoie: https://www.bugzinho.com/donate
@@ -75,6 +75,20 @@ CONTORNO COM PRÉVIA EDITÁVEL (novo na 1.3.0)
   Linha aberta: Shift+Enter = faca curva que atravessa a peça.
   Ctrl+Z/Ctrl+Shift+Z desfazem a edição; Esc descarta; Salvar/Abrir contorno
   (.json); Espelhar X/Y/Z; Encaixar em vértices e arestas.
+
+VÁRIOS CONTORNOS (novo na 1.4.0)
+  Depois de fechar um laço, clique na peça fora dele (ou "+ Novo contorno",
+  Shift+N) para marcar outra área sem perder o primeiro.
+  Cada contorno fecha só no PRÓPRIO 1º ponto; pontos e traços dos outros
+  contornos são ignorados enquanto você desenha.
+  A lista "Contornos" (à direita) escolhe qual contorno o painel edita: cada um
+  tem caminho, profundidade, tampa, bojo, folga, lado e o que manter próprios.
+  Clicar num contorno na peça também o seleciona. Prévia de todos juntos, cada
+  um na sua cor e com o nome; diagnóstico por contorno (sobreposição avisada).
+  Recortar todos (Enter) = um único Ctrl+Z; "Recortar só o selecionado" deixa os
+  outros marcados na peça que fica. Renomear, mostrar/ocultar, duplicar,
+  espelhar cópia, excluir (Esc) e "Aplicar estes ajustes a todos".
+  Salvar/Abrir contorno guarda todos (arquivos da 1.3 continuam abrindo).
 
 LIMPEZA INTERNA E SAÚDE DA MALHA (novo na 1.2.0)
   Verificar e reparar (Q) > Limpeza interna > Analisar interior: o que está
