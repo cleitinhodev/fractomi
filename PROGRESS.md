@@ -121,4 +121,5 @@ Regras: trabalhar só neste branch; não mexer em main, v1.1.0, v1.2.0, tags/rel
 - [x] painel: barra de dicas sem largura mínima (HintsBar), divisórias arrastáveis (esq. 180–360, dir. 300–760) com largura salva, duplo clique = padrão, barra flutuante compacta (só ícones) quando a vista fica estreita; teste GUI 1/2/3 contornos
 - [x] fenda na interface: tipo por contorno, prévia da lâmina, folga/margens/alívio ao vivo, manter unido (reduzir/usar corte normal), aplicar na mesma peça, editável depois de aplicar (Reaplicar), desfazer restaura contornos; 22 verificações GUI (seção 16)
 - [x] ajuda (seção "Fenda", 30 seções, imagens), README, LEIA-ME, versão 1.5.0
-- [ ] Windows/wine, pacote, release
+- [x] Windows/wine (núcleo 344 ok, interface 160 ok, abre), pacote + SHA256SUMS, pré-lançamento v1.5.0
+- testes: Linux núcleo 344 ok / interface 160 ok / 0 falhas; wine idem
