@@ -1,0 +1,19 @@
+Fractomi 2.0.0 — Linux x64
+==========================
+
+Este pacote usa o Qt 6 do sistema (6.8 ou mais novo) e o oneTBB.
+
+Dependências (Debian 13 / Ubuntu 25.04 ou mais novo):
+  sudo apt install libqt6widgets6 libqt6opengl6 libqt6openglwidgets6 \
+       libqt6svg6 qt6-qpa-plugins libtbb12
+
+Executar sem instalar:
+  ./Fractomi
+
+Instalar no menu de aplicativos (usuário atual, sem sudo):
+  ./instalar.sh
+
+Em outras distribuições (ou Qt mais antigo), compile a partir do código-fonte:
+  https://github.com/cleitinhodev/fractomi  (veja "Compilar" no README)
+
+Leia LEIA-ME.txt para o guia de uso e LICENSES/ para as licenças de terceiros.

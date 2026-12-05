@@ -95,3 +95,4 @@ Decisão do usuário: esquecer 1.3.0–1.6.0 (prévias/contornos) e voltar à 1.
 - [x] Ajuda (interface), README, LEIA-ME, versão 2.0.0 (CMake → exe/Sobre/pacote). Sem mudanças no núcleo nem nas ferramentas.
 - [x] Autoteste seção 14 (22 verificações novas). Linux: núcleo 230 ok, interface 101 ok / 0 falhas. Wine: idem. Abre normal no wine.
 - [x] Pacote `Fractomi-2.0.0-Windows-x64.zip` + SHA256SUMS.txt em /workspace/fractomi-entrega/v2.0.0. WIP abandonado da v1.7.0 guardado em `git stash` (não publicado).
+- [x] README reescrito como documento da 2.0.0 (recursos unificados, histórico 1.3–1.6 à parte, capturas novas, pacote Linux 2.0.0 no mesmo release).

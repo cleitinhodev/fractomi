@@ -25,20 +25,21 @@
   <a href="#-ferramentas">Ferramentas</a> •
   <a href="#-atalhos">Atalhos</a> •
   <a href="#-compilar">Compilar</a> •
+  <a href="#-histórico-de-versões">Histórico</a> •
   <a href="#-english">English</a>
 </p>
 
 <p align="center">
-  <img src="docs/images/janela-principal.png" alt="Janela principal do Fractomi" width="900">
+  <img src="docs/images/janela-principal.png" alt="Janela principal do Fractomi 2.0.0" width="900">
 </p>
 
 ---
 
 ## ✨ O que é
 
-O **Fractomi** é um programa de desktop para quem imprime em 3D e precisa **dividir modelos grandes em
+O **Fractomi 2.0.0** é um programa de desktop para quem imprime em 3D e precisa **dividir modelos grandes em
 partes**, **adicionar encaixes (pinos e furos) com folga correta**, fazer **booleanas**, **esculpir**,
-**reparar malhas** e **exportar** em alta resolução — tudo numa interface moderna, em português, com
+**modelar**, **reparar malhas** e **exportar** em alta resolução — tudo numa interface moderna, em português, com
 um **tutorial completo embutido**.
 
 Ele é escrito em **C++20 com Qt 6 e OpenGL**, usa o motor geométrico **[Manifold](https://github.com/elalish/manifold)**
@@ -49,67 +50,9 @@ para booleanas robustas e garante que **toda peça cortada sai estanque** (fecha
 | Sistema | Arquivo | Como usar |
 |---|---|---|
 | **Windows 10/11 (x64)** | [`Fractomi-2.0.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v2.0.0/Fractomi-2.0.0-Windows-x64.zip) | Extraia a pasta e abra **`Fractomi.exe`**. Não precisa instalar. |
-| **Linux (x64)** | [`Fractomi-1.0.0-Linux-x64.tar.gz`](https://github.com/cleitinhodev/fractomi/releases/download/v1.0.0/Fractomi-1.0.0-Linux-x64.tar.gz) | Usa o Qt 6.8+ do sistema (Debian 13, Ubuntu 25.04+). Veja `LEIA-ME-LINUX.txt`. |
+| **Linux (x64)** | [`Fractomi-2.0.0-Linux-x64.tar.gz`](https://github.com/cleitinhodev/fractomi/releases/download/v2.0.0/Fractomi-2.0.0-Linux-x64.tar.gz) | Usa o Qt 6.8+ do sistema (Debian 13, Ubuntu 25.04+). Veja `LEIA-ME-LINUX.txt`. |
 
-Todas as versões: **[Releases](https://github.com/cleitinhodev/fractomi/releases)**.
-
-> ✅ **Fractomi 2.0.0 é a versão estável principal.** Ela parte da 1.2.0 (formas prontas, modo de edição, limpeza interna e saúde
-> da malha) e acrescenta a barra da esquerda encolhível e o painel da direita redimensionável — veja
-> [Novidades da 2.0.0](#-novidades-da-200). O Linux continua na 1.0.0 por enquanto.
-
-## 🆕 Novidades da 2.0.0
-
-A 2.0.0 é a **1.2.0** (tudo abaixo continua valendo) com duas melhorias de interface:
-
-- **Barra de ferramentas encolhível**: o botãozinho com a seta, ao lado de “Seleção”, deixa a barra da esquerda **só com os ícones**
-  (o nome de cada ferramenta aparece na dica); clique de novo para expandir. O estado fica salvo e o destaque animado acompanha a
-  ferramenta ativa.
-- **Painel da direita redimensionável**: arraste a **borda** entre a vista 3D e o painel (300 a 760 px); a largura fica salva e o
-  **duplo clique** na borda volta ao padrão. O conteúdo acompanha a largura, sem cortes nem rolagem lateral, e as **dicas da barra
-  de status** não alargam mais a janela.
-
-| | |
-|---|---|
-| ![Barra encolhida](docs/images/barra-encolhida.png) <br> **Barra da esquerda só com ícones** | ![Painel largo](docs/images/painel-largo.png) <br> **Painel da direita alargado arrastando a borda** |
-
-## 🆕 Novidades da 1.2.0
-
-- **Adicionar forma (Shift+A)**: cubo, cilindro, cone, esfera UV, icosfera, toro, plano/grade, círculo/disco, tubo, cápsula, cunha e
-  pirâmide/prisma — cada uma numa **camada nova**, já **fechada (estanque)** para servir de base ou entrar em **Booleanas**.
-  O cartão **Ajustar última operação** (como no Blender) muda tamanho, raio, altura, vértices, anéis, subdivisões e tampa na hora,
-  num único passo de desfazer. Formas abertas (plano sem espessura, cilindro sem tampa) vêm com aviso.
-- **Modo de edição (Tab)**: seleção de **vértices / arestas / faces** (1 / 2 / 3), clique, Shift+clique, **caixa** (com ou sem
-  raio-X) e **conectados** (L); **G / R / S** e gizmo com trava de eixo, normal (N) e valores digitados; **extrudar** (E),
-  **subdividir**, **faca** (K), **ligar vértices** (J), **excluir** e **dissolver**, **fundir** no centro ou por distância (M).
-  Tudo com desfazer.
-- **Limpeza interna** (em Verificar e reparar): remove peças escondidas dentro, paredes internas, faces duplicadas, triângulos
-  degenerados e vértices soltos, com **prévia em vermelho** e resumo; mantém ocos intencionais. Também **procura
-  autointerseções** e **une partes sobrepostas** numa casca só.
-- **Saúde da malha**: quando uma edição abre uma peça que estava fechada, aparece um aviso na vista com **Fechar malha
-  automaticamente**; a janela **Exportar** (arquivo único e lote) avisa sobre peças abertas e fecha antes de gravar.
-
-| | |
-|---|---|
-| ![Adicionar forma](docs/images/adicionar-forma.png) <br> **Adicionar forma + Ajustar última operação** | ![Modo de edição](docs/images/modo-edicao.png) <br> **Modo de edição (faces)** |
-| ![Limpeza interna](docs/images/limpeza-interna.png) <br> **Limpeza interna com prévia** | ![Saúde da malha](docs/images/saude-malha.png) <br> **Aviso de malha aberta + fechar automaticamente** |
-
-## 🆕 Novidades da 1.1.0
-
-- **Projetos `.fractomi`**: Salvar (Ctrl+S), Salvar como (Ctrl+Shift+S), Abrir (Ctrl+O), Novo (Ctrl+N) e **Abrir recente**. O projeto guarda
-  peças e malhas, cores, a árvore de camadas (pastas, ordem, visibilidade, bloqueio), encaixes ainda não aplicados, seleção e câmera.
-  Formato versionado, compactado, com verificação de integridade e gravação segura; o programa avisa sobre alterações não salvas.
-- **Camadas estilo Blender/Photoshop**: arrastar e soltar para reordenar, **pastas** (com subpastas, recolher, renomear com F2, Ctrl+G
-  agrupa a seleção) e **bloqueio** por camada e por pasta — a peça bloqueada continua visível, mas não é selecionada nem editada.
-  Esconder/bloquear uma pasta vale para tudo dentro dela.
-- **Exportação em lote**: um arquivo por camada, com o nome da camada (ajustado para valer no Windows), pastas viram subpastas,
-  opção de não sobrescrever, prévia dos nomes, alta resolução e relatório no fim.
-- O painel da direita **volta ao topo** ao trocar de ferramenta.
-- O destaque da ferramenta ativa na barra da esquerda **desliza suavemente** (sem rastro ou “fantasma”); com animações reduzidas ou
-  desligadas ele pula direto.
-
-| | |
-|---|---|
-| ![Camadas com pastas e bloqueio](docs/images/camadas.png) <br> **Camadas com pastas e bloqueio** | ![Exportação em lote](docs/images/exportar-lote.png) <br> **Exportação em lote com prévia dos nomes** |
+A **2.0.0** é a versão estável principal. Todas as versões: **[Releases](https://github.com/cleitinhodev/fractomi/releases)**.
 
 ## 🚀 Recursos
 
@@ -120,22 +63,30 @@ A 2.0.0 é a **1.2.0** (tudo abaixo continua valendo) com duas melhorias de inte
 - **Encaixes editáveis**: cilindro, quadrado, hexágono, cônico e esfera; modo **Par** (pino numa peça + furo com folga na outra),
   **Livre** (unir / furar / peça separada) e **pino solto** (furos nas duas peças + pino avulso).
 - **Booleanas**: união, diferença e interseção entre peças.
+- **Adicionar forma (Shift+A)**: 12 formas prontas (cubo, cilindro, cone, esfera UV, icosfera, toro, plano/grade, círculo/disco, tubo, cápsula, cunha e pirâmide/prisma), cada uma numa **camada nova** e já **fechada (estanque)**. O cartão **Ajustar última operação** (como no Blender) muda tamanho, raio, altura, vértices, anéis, subdivisões e tampa num único passo de desfazer.
+- **Modo de edição (Tab)**: seleção de **vértices / arestas / faces** (1 / 2 / 3), clique, Shift+clique, **caixa** (com ou sem raio-X) e **conectados** (L); **G / R / S** e gizmo com trava de eixo, normal (N) e valores digitados; **extrudar** (E), **subdividir**, **faca** (K), **ligar vértices** (J), **excluir** e **dissolver**, **fundir** no centro ou por distância (M). Tudo com desfazer.
 - **Esculpir**: 6 pincéis (desenhar, puxar, inflar, achatar, suavizar, beliscar), simetria em X e subdivisão para mais detalhe.
-- **Adicionar forma (Shift+A)**: 12 formas paramétricas em camadas novas, com **Ajustar última operação**.
-- **Modo de edição (Tab)**: vértices, arestas e faces — mover/girar/escalar, extrudar, subdividir, faca, ligar, excluir, dissolver e fundir.
 - **Malha**: subdividir (plano ou suave) e suavizar a malha inteira.
-- **Verificar e reparar**: buracos, normais invertidas, arestas não-manifold, triângulos degenerados, partes soltas — reparo automático e soldar vértices;
-  **limpeza interna** (restos escondidos dentro), autointerseções e união de partes sobrepostas.
-- **Saúde da malha**: aviso quando uma edição abre a peça e **Fechar malha automaticamente**, também na exportação.
+- **Verificar e reparar**: buracos, normais invertidas, arestas não-manifold, triângulos degenerados, partes soltas — reparo automático e soldar vértices; **limpeza interna** (restos escondidos dentro, com prévia em vermelho), autointerseções e união de partes sobrepostas.
+- **Saúde da malha**: aviso quando uma edição abre a peça, com **Fechar malha automaticamente**; a janela **Exportar** (arquivo único e lote) também avisa e fecha antes de gravar.
 - **Medir**: distância entre dois pontos e dimensões da peça.
 - **Transformar**: gizmo mover/girar/escalar + atalhos estilo Blender **G / R / S** com trava de eixo **X / Y / Z** e valores digitados.
-- **Camadas e pastas**: arrastar e soltar, pastas e subpastas, bloqueio, visibilidade, cores, duplicar, renomear, isolar; modos de vista Sólido, Arestas e Raio-X.
-- **Projetos `.fractomi`**: salve e reabra o trabalho inteiro (peças, camadas, encaixes, câmera), com arquivos recentes.
-- **Importa** STL, OBJ, PLY, 3MF, GLB/GLTF e FBX — **exporta** STL (binário/ASCII), OBJ, PLY, 3MF e GLB, com opção de alta resolução e **exportação em lote** (um arquivo por camada, com subpastas).
+- **Camadas estilo Blender/Photoshop**: arrastar e soltar, **pastas** e subpastas, **bloqueio**, visibilidade, cores, duplicar, renomear (F2), agrupar (Ctrl+G) e isolar; modos de vista Sólido, Arestas e Raio-X.
+- **Projetos `.fractomi`**: Salvar (Ctrl+S), Salvar como, Abrir, Novo e **Abrir recente**. O projeto guarda peças, cores, a árvore de camadas, encaixes ainda não aplicados, seleção e câmera, com verificação de integridade.
+- **Importa** STL, OBJ, PLY, 3MF, GLB/GLTF e FBX — **exporta** STL (binário/ASCII), OBJ, PLY, 3MF e GLB, com opção de alta resolução e **exportação em lote** (um arquivo por camada, nomes seguros para o Windows, pastas viram subpastas).
+- **Barra da esquerda encolhível**: o botãozinho com a seta, ao lado de “Seleção”, deixa só os **ícones** (o nome aparece na dica); clique de novo para expandir. O estado fica salvo.
+- **Painel da direita redimensionável**: arraste a **borda** entre a vista 3D e o painel (300 a 760 px); a largura fica salva e o **duplo clique** volta ao padrão.
 - **Navegação** com presets (Fractomi, Blender, Maya, ZBrush), inércia e órbita em torno do cursor.
-- **Desfazer/refazer** completo.
+- **Desfazer/refazer** completo (60 passos).
 - **Visual neon** em gradiente azul → violeta com animações — que podem ser **desligadas** ou **reduzidas** em Preferências (sem nenhum custo de CPU quando desligadas).
 - **Tutorial completo embutido** (F1), com 27 seções, imagens e **busca**.
+
+| | |
+|---|---|
+| ![Barra encolhida](docs/images/barra-encolhida.png) <br> **Barra da esquerda só com ícones** | ![Painel largo](docs/images/painel-largo.png) <br> **Painel da direita alargado arrastando a borda** |
+| ![Adicionar forma](docs/images/adicionar-forma.png) <br> **Adicionar forma + Ajustar última operação** | ![Modo de edição](docs/images/modo-edicao.png) <br> **Modo de edição (faces)** |
+| ![Limpeza interna](docs/images/limpeza-interna.png) <br> **Limpeza interna com prévia** | ![Saúde da malha](docs/images/saude-malha.png) <br> **Aviso de malha aberta + fechar automaticamente** |
+| ![Camadas com pastas e bloqueio](docs/images/camadas.png) <br> **Camadas com pastas e bloqueio** | ![Exportação em lote](docs/images/exportar-lote.png) <br> **Exportação em lote com prévia dos nomes** |
 
 ## 🖼️ Capturas de tela
 
@@ -172,6 +123,8 @@ A 2.0.0 é a **1.2.0** (tudo abaixo continua valendo) com duas melhorias de inte
 | Encaixes | `J` | Pinos e furos editáveis com 5 formatos; modos Par, Livre e pino solto; folga configurável. |
 | Booleanas | `O` | União, diferença e interseção entre duas ou mais peças. |
 | Esculpir | `K` | 6 pincéis de escultura com raio, força e simetria em X. |
+| Adicionar forma | `Shift+A` | 12 formas prontas (cubo, cilindro, esferas, toro…) numa camada nova, já fechadas; **Ajustar última operação** muda os parâmetros. |
+| Editar malha | `Tab` | Vértices, arestas e faces: mover/girar/escalar, extrudar, subdividir, faca, ligar, excluir, dissolver e fundir. |
 | Malha | `M` | Subdividir (plano/suave) e suavizar. |
 | Verificar e reparar | `Q` | Diagnóstico da malha, reparo automático (buracos, normais, degenerados) e soldar vértices. |
 | Medir | `T` | Distância entre dois pontos e dimensões da peça. |
@@ -194,6 +147,7 @@ A 2.0.0 é a **1.2.0** (tudo abaixo continua valendo) com duas melhorias de inte
 | `O` | Booleanas | `K` | Esculpir |
 | `M` | Malha | `Q` | Verificar e reparar |
 | `T` | Medir | `Esc` | Voltar a Selecionar / cancelar |
+| `Shift+A` | Adicionar forma | `Tab` | Entrar / sair do modo de edição |
 | `Ctrl+O` | Abrir projeto ou modelo | `Ctrl+E` | Exportar |
 | `Ctrl+S` | Salvar projeto | `Ctrl+Shift+S` | Salvar como |
 | `Ctrl+N` | Novo projeto | `Ctrl+Shift+E` | Exportar em lote |
@@ -284,11 +238,11 @@ python3 tools/make_icons.py resources/icon/fractomi-source.png   # requer Pillow
 ```
 src/core/     núcleo geométrico (malha, cortes, encaixes, booleanas, reparo, IO) — sem Qt
 src/app/      interface Qt (janela, viewport OpenGL, ferramentas, tutorial, efeitos neon)
-tests/        testes do núcleo (112 verificações)
+tests/        testes do núcleo (230 verificações)
 resources/    ícones, imagens do tutorial, .rc do Windows, .desktop do Linux
 third_party/  Manifold, GLM, miniz, ufbx
 tools/        geração de ícones e das imagens do tutorial
-packaging/    LEIA-ME distribuído com os pacotes
+packaging/    LEIA-ME e arquivos do pacote Linux
 LICENSES/     licenças de terceiros
 ```
 
@@ -320,23 +274,26 @@ Dentro do programa, clique no **♥** no canto superior direito.
 
 ---
 
+## 📚 Histórico de versões
+
+- **2.0.0** (dez/2026) — versão **estável** atual e base para as próximas. Reúne tudo da 1.2.0 e acrescenta a barra da esquerda encolhível e o painel da direita redimensionável.
+- **1.2.0** — formas prontas (Shift+A), modo de edição (Tab), limpeza interna e saúde da malha. Tudo isso entra na 2.0.0.
+- **1.1.0** — projetos `.fractomi`, camadas com pastas e bloqueio, exportação em lote. Tudo isso entra na 2.0.0.
+- **1.0.0** — primeiro lançamento público (cortes, encaixes, booleanas, escultura, verificar e reparar).
+- **1.3.0 a 1.6.0** — pré-lançamentos experimentais (prévia editável do contorno, vários laços, fenda). Essa linha **não foi incorporada** à 2.0.0: o corte por contorno na 2.0.0 é o da 1.2.0. Os branches e as tags dessas versões continuam no repositório, só para consulta.
+
 ## 🇺🇸 English
 
-**Fractomi** is a free, offline desktop app for 3D printing: split large models into parts (straight or
-**curved plane cuts**, circular cuts, **surface contour** and **brush** cuts), add **editable connectors**
-(pins and holes with proper clearance, paired, free or loose-pin), run **boolean** operations, **sculpt**,
-**check & repair** meshes, measure and **export** (STL/OBJ/PLY/3MF/GLB). Version 1.1.0 (pre-release) added `.fractomi`
-project files, a layer tree with folders, drag & drop and locking, and batch export (one file per layer, with subfolders).
-Version 2.0.0 (the stable base, built on 1.2.0) adds a collapsible icon-only tool bar and a right panel whose border you can drag to resize it. Version 1.2.0 added Blender-like primitives (Shift+A, with an "adjust last operation" panel), an edit mode (Tab) for
-vertices/edges/faces with extrude, subdivide, knife, dissolve and merge, an interior cleanup that removes hidden leftovers inside
-models, and mesh-health warnings with one-click "close mesh automatically", also offered when exporting. Every cut part comes out watertight.
-It is written in C++20 with Qt 6/OpenGL and the Manifold geometry kernel. The UI and the built-in
-tutorial (F1, searchable, 27 sections) are in Portuguese; the neon animated look can be turned off in Preferences.
+**Fractomi 2.0.0** is the current stable release — a free, offline desktop app for 3D printing. You can split large models into parts (straight or **curved plane cuts**, circular cuts, **surface contour** and **brush** cuts), add **editable connectors** (pins and holes with proper clearance, paired, free or loose-pin), run **boolean** operations, add **primitives** (Shift+A, with an “adjust last operation” panel), **edit** vertices/edges/faces (Tab: extrude, subdivide, knife, dissolve, merge), **sculpt**, **check & repair** meshes (including interior cleanup and one-click “close mesh automatically”, also when exporting), save **`.fractomi` projects**, organize a **layer tree** with folders, drag & drop and locking, and **export** (STL/OBJ/PLY/3MF/GLB), including **batch export** (one file per layer, with subfolders). The left tool bar can collapse to **icons only**, and the **right panel border is draggable**. Every cut part comes out watertight.
 
-- **Download:** see [Releases](https://github.com/cleitinhodev/fractomi/releases) — Windows x64 zip (portable) and Linux x64 tar.gz.
+It is written in C++20 with Qt 6/OpenGL and the Manifold geometry kernel. The UI and the built-in tutorial (F1, searchable, 27 sections) are in Portuguese; the neon animated look can be turned off in Preferences.
+
+- **Download:** see [Releases](https://github.com/cleitinhodev/fractomi/releases) — Windows x64 zip (portable) and Linux x64 tar.gz, both 2.0.0.
 - **Build:** `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && ninja -C build` (Qt 6.5+, C++20). See [Compilar](#-compilar).
 - **License:** MIT; third-party licenses in [`LICENSES/`](LICENSES).
 - **Support:** https://www.bugzinho.com/donate
+
+The 1.3.0–1.6.0 pre-releases (editable contour preview, multiple loops, slit cuts) were experimental and are **not** part of 2.0.0. Surface contour cutting in 2.0.0 is the 1.2.0 tool. Those branches and tags remain in the repository for reference.
 
 ---
 

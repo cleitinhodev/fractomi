@@ -42,14 +42,14 @@ FERRAMENTAS (atalho)
   T  Medir — distância entre dois pontos e dimensões da peça.
   Esc volta para Selecionar. Ctrl+Z / Ctrl+Shift+Z desfazem/refazem (60 passos).
 
-BARRAS DA TELA (novo na 2.0.0)
+BARRAS DA TELA
   Barra da esquerda: o botãozinho com a seta (ao lado de "Seleção") deixa só os
   ícones; o nome de cada ferramenta aparece na dica. Clique de novo para expandir.
   Painel da direita: arraste a borda entre a vista 3D e o painel para alargar ou
   estreitar (300 a 760 px); duplo clique na borda volta ao padrão (344 px).
   O estado das duas barras fica salvo para a próxima vez.
 
-PROJETOS E CAMADAS (novo na 1.1.0)
+PROJETOS E CAMADAS
   Ctrl+S salva o projeto (.fractomi) com tudo: peças, cores, camadas, pastas,
   bloqueios, encaixes pendentes e câmera. Ctrl+Shift+S = Salvar como, Ctrl+O abre,
   Ctrl+N = novo; Arquivo > Abrir recente. O programa avisa antes de perder alterações.
@@ -59,7 +59,7 @@ PROJETOS E CAMADAS (novo na 1.1.0)
   Exportar em lote (Ctrl+Shift+E): um arquivo por camada com o nome dela,
   pastas viram subpastas, prévia dos nomes e relatório no fim.
 
-MODO DE EDIÇÃO (novo na 1.2.0)
+MODO DE EDIÇÃO
   Tab entra/sai. 1 vértices, 2 arestas, 3 faces (face = grupo plano de triângulos).
   Clique seleciona, Shift soma, arrastar no vazio = caixa (Alt+Z = raio-X).
   A tudo, Alt+A nada, Ctrl+I inverte, L / Ctrl+L conectados.
@@ -68,7 +68,7 @@ MODO DE EDIÇÃO (novo na 1.2.0)
   J liga 2 vértices; X/Del exclui ou dissolve; M funde (centro ou distância).
   Ctrl+Z desfaz tudo. Peças de até 400 mil triângulos.
 
-LIMPEZA INTERNA E SAÚDE DA MALHA (novo na 1.2.0)
+LIMPEZA INTERNA E SAÚDE DA MALHA
   Verificar e reparar (Q) > Limpeza interna > Analisar interior: o que está
   sobrando DENTRO da peça (partes escondidas, paredes internas, faces duplicadas,
   degenerados) aparece em vermelho; Limpar remove. Ocos intencionais ficam.
