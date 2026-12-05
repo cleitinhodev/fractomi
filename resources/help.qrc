@@ -36,4 +36,8 @@
   <file alias="painel_largo.png">help/painel_largo.png</file>
   <file alias="fenda_previa.png">help/fenda_previa.png</file>
   <file alias="fenda_resultado.png">help/fenda_resultado.png</file>
+  <file alias="barra_encolhida.png">help/barra_encolhida.png</file>
+  <file alias="contorno_previa_manual.png">help/contorno_previa_manual.png</file>
+  <file alias="contorno_desatualizada.png">help/contorno_desatualizada.png</file>
+  <file alias="pergunta_sair.png">help/pergunta_sair.png</file>
 </qresource></RCC>

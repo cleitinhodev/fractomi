@@ -49,6 +49,9 @@ como pino solto ou livres numa peça só.</li>
 <h3>Barra da esquerda — ferramentas</h3>
 <p>Agrupadas em <b>Seleção</b>, <b>Cortes</b>, <b>Montagem</b>, <b>Modelagem</b> e <b>Análise</b>. Passe o mouse para ver o
 atalho e uma dica. <b>Esc</b> sempre volta para Selecionar.</p>
+<p><b>Encolher a barra</b>: o botãozinho com a seta (no alto, ao lado de “Seleção”) deixa só os <b>ícones</b> — o nome de cada
+ferramenta aparece na dica ao passar o mouse. Clique de novo para expandir. O estado fica salvo para a próxima vez.</p>
+)" IMG("barra_encolhida", "Barra da esquerda encolhida: só os ícones, com o destaque na ferramenta ativa.") R"(
 <h3>Painel da direita</h3>
 <p>Mostra as opções da ferramenta ativa em <b>cartões</b>. Campos numéricos aceitam digitação (Enter confirma) e
 roda do mouse. Ao trocar de ferramenta o painel <b>volta sempre ao topo</b>. Embaixo fica o painel de <b>Camadas</b>
@@ -158,11 +161,13 @@ na frente (não corta em linha reta por dentro da peça).</li>
 </ul>
 <h3>Fechar, ver a prévia e recortar</h3>
 <ol>
-<li>Feche clicando no <b>primeiro ponto</b> (ou Enter). Em vez de cortar na hora, aparece a <b>prévia</b>: o recorte em
-<b>laranja</b>, o resto na cor da peça e a superfície de corte em azul translúcido.</li>
-<li>Ajuste à vontade (veja <b>Prévia e molde do contorno</b>): arraste pontos, clique no traço para inserir, mude o bojo,
-a profundidade, o lado…</li>
-<li><b>Recortar</b> (Enter) aplica <b>exatamente</b> o que a prévia mostra. <b>Esc</b> ou <b>Cancelar</b> descarta. Depois, Ctrl+Z desfaz o corte.</li>
+<li>Feche clicando no <b>primeiro ponto</b> (ou Enter). Nada é cortado na hora.</li>
+<li>Clique em <b>Prévia</b> (F5 — no painel ou na barra de baixo) para calcular o recorte: o recorte em <b>laranja</b>, o resto na
+cor da peça e a superfície de corte em azul translúcido. Veja <b>Prévia sob demanda e sessão</b>.</li>
+<li>Ajuste à vontade: arraste pontos, clique no traço para inserir e, em <b>Editar prévia</b>, mude o bojo, a profundidade, o
+lado… Depois clique em <b>Atualizar prévia</b>.</li>
+<li><b>Recortar</b> (Enter) aplica o recorte — com prévia atualizada, exatamente o que ela mostra; sem prévia, calcula na hora.
+<b>Esc</b> ou <b>Cancelar</b> descarta. Depois, Ctrl+Z desfaz o corte.</li>
 </ol>
 <p>As duas partes recebem <b>a mesma tampa</b> — fecham perfeitamente (estanques) e encaixam uma na outra.</p>
 )" IMG("contorno_braco", "Para separar um braço, dê a volta completa nele.") R"(
@@ -174,7 +179,9 @@ direção da vista: a peça é dividida dos dois lados da linha.</p>
 {"contourpreview", "Prévia e molde do contorno", "lasso", R"(
 <h1>Prévia e molde do contorno</h1>
 <p>Mesmo que o laço não seja perfeito — com cantos agudos, pontos tortos ou cruzado — dá para ajustar até o recorte ficar
-como você quer. Tudo é recalculado ao vivo e o botão <b>Recortar</b> aplica exatamente a prévia.</p>
+como você quer. As opções ficam em <b>Editar prévia</b> (aparece depois de calcular a primeira prévia); clique em
+<b>Atualizar prévia</b> (F5) para ver cada mudança — ou ligue <b>Atualizar automaticamente</b>. <b>Recortar</b> aplica exatamente a
+prévia atualizada.</p>
 )" IMG("contorno_previa", "Laço irregular com cantos agudos: a prévia mostra o recorte (laranja) antes de cortar.") R"(
 <h3>Caminho entre os pontos</h3>
 <ul>
@@ -262,8 +269,9 @@ pasta.</p>
 <ol>
 <li>Em <b>Contorno na superfície</b>, desenhe uma <b>linha</b> (pontos + <b>Terminar linha</b>, Shift+Enter) entre as partes
 coladas, ou um laço fechado.</li>
-<li>No painel, em <b>Tipo de recorte (deste contorno)</b>, escolha <b>Fenda (unida)</b>.</li>
-<li>Ajuste ao vivo — a prévia acompanha cada mudança:
+<li>Clique em <b>Prévia</b>, depois em <b>Editar prévia</b> e, em <b>Tipo de recorte (deste contorno)</b>, escolha
+<b>Fenda (unida)</b>.</li>
+<li>Clique em <b>Prévia</b> e ajuste em <b>Editar prévia</b> (Atualizar prévia mostra cada mudança):
 <ul>
 <li><b>Folga da fenda</b> (0,05–2 mm; padrão 0,2 mm): a espessura da lâmina removida.</li>
 <li><b>Profundidade do corte</b>: <b>Atravessar</b> (de lado a lado na direção do corte) ou <b>Profundidade</b> (só até a
@@ -278,11 +286,13 @@ e deixa a ponta mais resistente.</li>
 <li><b>Recortar</b> (Enter) aplica a fenda <b>na mesma peça</b>.</li>
 </ol>
 )" IMG("fenda_resultado", "Fenda aplicada: a peça continua uma só e fechada; o contorno continua editável (Reaplicar fenda).") R"(
-<h3>Continua editável</h3>
+<h3>Continua editável (enquanto a ferramenta estiver aberta)</h3>
 <ul>
 <li>Depois de aplicar, o contorno <b>fica na peça</b>: mude a folga, as margens ou a profundidade e clique em
 <b>Reaplicar fenda</b> — a fenda é refeita a partir da peça original (um passo de desfazer “Reajustar fenda”).</li>
 <li><b>Ctrl+Z</b> volta a peça original e mantém os contornos, para você ajustar e aplicar de novo.</li>
+<li>Isso vale <b>só enquanto a ferramenta Contorno estiver aberta</b>: ao sair, os contornos são descartados (o programa
+pergunta antes) e o Reaplicar deixa de existir. A fenda já aplicada continua na peça; o Ctrl+Z depois disso só volta a malha.</li>
 <li>Em <b>Vários contornos</b>, cada contorno tem o próprio tipo: dá para ter fendas e cortes normais juntos, aplicados
 num único passo de desfazer.</li>
 </ul>
@@ -290,6 +300,41 @@ num único passo de desfazer.</li>
 <p>Para as faces <b>não grudarem</b> na impressão é preciso uma folga mínima: cerca de <b>0,2–0,3 mm em FDM</b> e
 <b>0,1–0,15 mm em resina</b>. Folgas muito finas podem fundir; muito grossas deixam o encaixe frouxo.</p>
 )" TIP("A fenda nunca cria uma peça nova: se a ideia é realmente separar, use o tipo “Separar”.")},
+
+{"contoursession", "Prévia sob demanda e sessão do contorno", "eye", R"(
+<h1>Prévia sob demanda e sessão do contorno</h1>
+<p>Calcular o recorte é a parte pesada. Por isso a prévia só é calculada <b>quando você pede</b>: mover pontos, alças ou
+mudar ajustes é sempre leve — só as linhas do contorno se mexem.</p>
+)" IMG("contorno_previa_manual", "Prévia calculada pelo botão Prévia; Editar prévia aberto logo abaixo, com as opções do recorte.") R"(
+<h3>Prévia</h3>
+<ul>
+<li><b>Prévia</b> (F5), no painel e na barra de baixo: calcula em segundo plano. Com vários contornos, mostra o progresso
+(“contorno 2 de 3”); <b>Cancelar</b> (ou F5 de novo) interrompe.</li>
+<li>Depois da primeira prévia aparece <b>Editar prévia</b>: tipo (separar / fenda), profundidade, tampa, bojo, deslocar, folga,
+lado, o que manter, folga da fenda…</li>
+<li>Se os pontos ou ajustes mudarem, a prévia fica <b>desatualizada</b>: ela some da vista e aparece o aviso
+“⚠ Prévia desatualizada”. Clique em <b>Atualizar prévia</b> (F5).</li>
+<li><b>Atualizar automaticamente</b> (desligado por padrão) recalcula sozinho depois de cada mudança — mais pesado em peças grandes.</li>
+<li><b>Recortar</b> funciona com ou sem prévia: sem prévia atualizada, calcula na hora e aplica. O <b>diagnóstico</b> vem da última
+prévia ou do cálculo do Recortar.</li>
+<li>Parado, nada fica calculando em segundo plano.</li>
+</ul>
+)" IMG("contorno_desatualizada", "Ponto movido depois da prévia: só as linhas mudam e o aviso pede para atualizar.") R"(
+<h3>Os contornos valem só nesta ferramenta</h3>
+<ul>
+<li>Os contornos — e toda a memória deles (prévia, Ctrl+Z da edição, <b>Reaplicar fenda</b>) — existem <b>só enquanto a ferramenta
+Contorno está aberta</b>.</li>
+<li>Ao sair com contornos marcados (trocar de ferramenta, Esc, abrir arquivo ou projeto, novo projeto, fechar o programa), o
+Fractomi pergunta <b>“Deseja descartar os contornos?”</b>: <b>Descartar</b> sai; <b>Continuar no contorno</b> fica onde está.
+Sem contornos, não pergunta nada.</li>
+<li>Ao voltar, a ferramenta <b>começa do zero</b>. <b>Excluir</b> um contorno é de vez.</li>
+<li>Depois de um recorte os contornos são limpos — menos os que não foram recortados em “Recortar só o selecionado”, que ficam
+enquanto a ferramenta estiver aberta.</li>
+<li>Dentro da ferramenta, o Ctrl+Z de um recorte devolve a peça e os contornos para ajustar. Depois de sair, o Ctrl+Z só devolve a
+peça. Para guardar contornos, use <b>Salvar contorno…</b> (.json); os projetos .fractomi não guardam contornos.</li>
+</ul>
+)" IMG("pergunta_sair", "Ao trocar de ferramenta com contornos: Descartar ou Continuar no contorno.") R"(
+)" TIP("Para peças grandes, desenhe e ajuste todos os pontos primeiro e calcule a prévia uma vez no fim.")},
 
 {"brush", "Pincel de recorte (B)", "brush", R"(
 <h1>Pincel de recorte <span class=key>B</span></h1>
@@ -730,6 +775,7 @@ coração pulsando. Desligue em computadores mais fracos: sem efeitos, <b>nenhum
 <tr><td>)" K("I") R"(</td><td>Inverter lado</td><td>)" K("W") R"( / )" K("D") R"( / )" K("N") R"(</td><td>Caminho / profundidade / tampa</td></tr>
 <tr><td>)" K("[ ]") R"(</td><td>Bojo − / +</td><td>)" K("X") R"( / )" K("E") R"(</td><td>Espelhar / afastar recorte</td></tr>
 <tr><td>)" K("Shift+N") R"( / clique fora do contorno pronto</td><td>Novo contorno</td><td>)" K("Esc") R"( (vários)</td><td>Excluir o contorno selecionado</td></tr>
+<tr><td>)" K("F5") R"(</td><td>Prévia / atualizar prévia (de novo: cancela o cálculo)</td><td></td><td></td></tr>
 </table>
 )"},
 

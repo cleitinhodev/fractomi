@@ -130,4 +130,5 @@ Regras: trabalhar só neste branch; não mexer em main, v1.1.0, v1.2.0, tags/rel
 - [x] prévia manual: botão Prévia (painel + barra de baixo, F5), progresso por contorno + cancelar (computeMany com Progress), "prévia desatualizada" (some da vista + selo), Editar prévia (seção com as opções), Atualizar automaticamente (desligado), Recortar sem prévia calcula na hora
 - [x] barra da esquerda encolhível (só ícones, 58 px), estado salvo (ui/leftCollapsed), destaque animado acompanha
 - [x] testes: núcleo 346 ok; interface 185 ok (seção 17: 25 verificações); regressão comprovada (com o código da 1.5: 4 falhas)
-- [ ] ajuda, README, LEIA-ME, 1.6.0, Windows/wine, release
+- [x] ajuda (seção nova "Prévia sob demanda e sessão do contorno", 31 seções, barra encolhível, fenda só na sessão), README, LEIA-ME, versão 1.6.0
+- [ ] Windows/wine, pacote, release

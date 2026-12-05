@@ -1,4 +1,4 @@
-FRACTOMI 1.5.0 — corte, encaixes e preparo de modelos 3D para impressão
+FRACTOMI 1.6.0 — corte, encaixes e preparo de modelos 3D para impressão
 =======================================================================
 Desenvolvido por: CleitinhoDEV
 Site: https://www.bugzinho.com/   ·   Apoie: https://www.bugzinho.com/donate
@@ -76,6 +76,26 @@ CONTORNO COM PRÉVIA EDITÁVEL (novo na 1.3.0)
   Ctrl+Z/Ctrl+Shift+Z desfazem a edição; Esc descarta; Salvar/Abrir contorno
   (.json); Espelhar X/Y/Z; Encaixar em vértices e arestas.
 
+PRÉVIA MANUAL E SESSÃO DO CONTORNO (novo na 1.6.0)
+  A prévia do recorte só é calculada quando você pede: botão "Prévia" (F5),
+  no painel ou na barra de baixo, com progresso e "Cancelar". Mover pontos ou
+  mudar ajustes fica leve: a prévia só fica "desatualizada" (some da vista,
+  com aviso) até clicar em "Atualizar prévia". Depois da 1ª prévia aparece
+  "Editar prévia" com as opções (tipo, profundidade, tampa, bojo, folga,
+  fenda...). "Atualizar automaticamente" é opcional (vem desligado).
+  "Recortar" funciona sem prévia (calcula na hora).
+  Os contornos só existem enquanto a ferramenta Contorno está aberta: ao sair
+  com contornos (trocar de ferramenta, Esc, abrir arquivo/projeto, novo
+  projeto, fechar) aparece "Deseja descartar os contornos?" (Descartar /
+  Continuar no contorno). Ao voltar, começa do zero; excluir é de vez; depois
+  do recorte os contornos são limpos. "Reaplicar fenda" vale só dentro da
+  ferramenta; depois de sair, Ctrl+Z só volta a peça.
+  Corrigido: contornos excluídos que voltavam ao trocar de ferramenta.
+
+BARRA DA ESQUERDA ENCOLHÍVEL (novo na 1.6.0)
+  O botãozinho com a seta (ao lado de "Seleção") deixa só os ícones; os nomes
+  aparecem nas dicas. Clique de novo para expandir. O estado fica salvo.
+
 FENDA — RECORTAR SEM SEPARAR (novo na 1.5.0)
   Em Contorno na superfície, desenhe uma linha (Terminar linha, Shift+Enter) ou
   um laço e escolha "Tipo de recorte: Fenda (unida)". Em vez de dividir a peça,
@@ -87,7 +107,7 @@ FENDA — RECORTAR SEM SEPARAR (novo na 1.5.0)
   "Garantir que a peça continue inteira" avisa se a fenda for separar e oferece
   "Reduzir até ficar unida" ou "Usar corte normal".
   Depois de aplicar, o contorno continua: ajuste e "Reaplicar fenda". Ctrl+Z
-  volta a peça original e mantém os contornos.
+  volta a peça original e mantém os contornos (só com a ferramenta aberta).
   Folga mínima para impressão: ~0,2-0,3 mm (FDM) e 0,1-0,15 mm (resina).
 
 PAINÉIS AJUSTÁVEIS (novo na 1.5.0)

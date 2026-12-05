@@ -765,7 +765,7 @@ void ContourTool::closeLoop() {
   dirVec_ = vp()->cam.forward();
   changed();
   emit hintsChanged();
-  toast("Contorno fechado ✓ — ajuste a prévia e clique em Recortar (Enter)", 1);
+  toast("Contorno fechado ✓ — clique em Prévia (F5) para ver o recorte, ou em Recortar (Enter)", 1);
 }
 
 void ContourTool::finishLine() {
@@ -778,7 +778,7 @@ void ContourTool::finishLine() {
   syncPanel();
   changed();
   emit hintsChanged();
-  toast("Linha pronta ✓ — a prévia mostra a faca atravessando a peça (Recortar aplica)", 1);
+  toast("Linha pronta ✓ — Prévia (F5) mostra a faca atravessando a peça; Recortar (Enter) aplica", 1);
 }
 
 void ContourTool::toggleCorner(int i) {

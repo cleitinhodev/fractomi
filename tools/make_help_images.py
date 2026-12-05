@@ -17,9 +17,12 @@ MAP = {"interface": "exemplo", "plano": "plano", "plano_curvo": "plano_curvo", "
        "contorno_profundidade": "v13_profundidade", "contorno_linha": "v13_linha_faca", "contorno_dica": "v13_erro_dica",
        "contorno_varios": "v14_tres_contornos", "contorno_painel": "v14_painel_contornos",
        "contorno_restantes": "v14_restantes", "contorno_sobreposicao": "v14_sobreposicao",
-       "painel_largo": "v15_painel_largo_2_contornos", "fenda_previa": "v15_fenda_previa", "fenda_resultado": "v15_fenda_aplicada"}
+       "painel_largo": "v15_painel_largo_2_contornos", "fenda_previa": "v15_fenda_previa", "fenda_resultado": "v15_fenda_aplicada",
+       "barra_encolhida": "v16_barra_encolhida", "contorno_previa_manual": "v16_previa_manual",
+       "contorno_desatualizada": "v16_previa_desatualizada", "pergunta_sair": "v16_pergunta_sair"}
 # recortes (frações x0, y0, x1, y1 da captura) para destacar uma parte da janela
-CROP = {"camadas": (0.785, 0.475, 1.0, 0.965)}
+CROP = {"camadas": (0.785, 0.475, 1.0, 0.965), "barra_encolhida": (0.0, 0.0, 0.42, 1.0),
+        "pergunta_sair": (0.25, 0.25, 0.75, 0.75)}
 def main():
     d = sys.argv[1]
     os.makedirs(OUT, exist_ok=True)

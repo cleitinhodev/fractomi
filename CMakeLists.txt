@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Fractomi VERSION 1.5.0 DESCRIPTION "Fractomi - corte e preparo de modelos 3D para impressao" LANGUAGES C CXX)
+project(Fractomi VERSION 1.6.0 DESCRIPTION "Fractomi - corte e preparo de modelos 3D para impressao" LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

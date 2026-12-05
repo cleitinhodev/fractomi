@@ -53,6 +53,9 @@ para booleanas robustas e garante que **toda peça cortada sai estanque** (fecha
 
 Todas as versões: **[Releases](https://github.com/cleitinhodev/fractomi/releases)**.
 
+> 🧪 **Versão de teste 1.6.0** (pré-lançamento): [`Fractomi-1.6.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v1.6.0/Fractomi-1.6.0-Windows-x64.zip)
+> — contornos **só na sessão da ferramenta** (corrige contornos excluídos que voltavam), **prévia manual** (mais leve) e barra da esquerda **encolhível**. Veja [Novidades da 1.6.0](#-novidades-da-160).
+>
 > 🧪 **Versão de teste 1.5.0** (pré-lançamento): [`Fractomi-1.5.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v1.5.0/Fractomi-1.5.0-Windows-x64.zip)
 > — **Fenda**: recorta um espaço fino na peça **sem separá-la** (braços colados, faca até a metade) e painéis com **largura ajustável**. Veja [Novidades da 1.5.0](#-novidades-da-150).
 >
@@ -67,6 +70,26 @@ Todas as versões: **[Releases](https://github.com/cleitinhodev/fractomi/release
 >
 > 🧪 **Versão de teste 1.1.0** (pré-lançamento): [`Fractomi-1.1.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v1.1.0/Fractomi-1.1.0-Windows-x64.zip)
 > — projetos `.fractomi`, camadas com pastas e bloqueio, exportação em lote. Veja [Novidades da 1.1.0](#-novidades-da-110).
+
+## 🆕 Novidades da 1.6.0
+
+- **Corrigido: contornos excluídos voltavam** ao trocar de ferramenta e voltar ao Contorno (e o programa ficava lento
+  recalculando a prévia deles). A causa era a cópia dos contornos guardada para o Ctrl+Z do recorte, que nunca era apagada.
+- **Contornos só enquanto a ferramenta está aberta**: ao sair com contornos marcados (trocar de ferramenta, Esc, abrir arquivo ou
+  projeto, novo projeto, fechar), o Fractomi pergunta **“Deseja descartar os contornos?”** — *Descartar* ou *Continuar no contorno*.
+  Ao voltar, começa do zero; excluir é de vez; depois de um recorte os contornos são limpos. O Ctrl+Z de um recorte devolve os
+  contornos só dentro da ferramenta; depois de sair, só a peça volta. (“Reaplicar fenda” vale só dentro da sessão.)
+- **Prévia manual**: mover pontos ou mudar ajustes não recalcula mais o recorte — só as linhas mexem. O botão **Prévia** (F5), no
+  painel e na barra de baixo, calcula em segundo plano, com progresso e **Cancelar**. Depois aparece **Editar prévia** com as opções
+  (tipo, profundidade, tampa, bojo, deslocar, folga, fenda…). Se algo mudar, a prévia fica **desatualizada** (some da vista, com aviso)
+  até você clicar em **Atualizar prévia**; **Atualizar automaticamente** é opcional (desligado). **Recortar** funciona sem prévia.
+- **Barra da esquerda encolhível**: o botãozinho com a seta deixa só os ícones (nomes nas dicas); clique de novo para expandir.
+  O estado fica salvo e o destaque animado acompanha.
+
+| | |
+|---|---|
+| ![Prévia manual](docs/images/contorno-previa-manual.png) <br> **Prévia pelo botão e Editar prévia** | ![Prévia desatualizada](docs/images/contorno-desatualizada.png) <br> **Mover pontos só marca a prévia como desatualizada** |
+| ![Pergunta ao sair](docs/images/pergunta-sair.png) <br> **Sair com contornos: descartar ou continuar** | ![Barra encolhida](docs/images/barra-encolhida.png) <br> **Barra da esquerda só com ícones** |
 
 ## 🆕 Novidades da 1.5.0
 
@@ -396,9 +419,12 @@ contours on the same part, each with its own settings (a contour list on the rig
 previews them together in distinct colours and cuts all of them in one undo step, or only the selected one. Version 1.5.0 (pre-release) adds a per-contour "slit" mode that removes a
 thin, adjustable slab (default 0.2 mm) along the contour without separating the part — e.g. arms glued to a body or a knife that cuts
 only half-way — keeping one watertight object on the same layer, with live preview, end margins, rounded relief, a "keep joined" check
-and re-apply after applying; the side panels are now resizable by dragging their borders. Every cut part comes out watertight.
+and re-apply after applying; the side panels are now resizable by dragging their borders. Version 1.6.0 (pre-release) keeps contours only while the
+contour tool is open (leaving asks "discard the contours?"; deleted contours no longer come back), makes the heavy cut preview
+manual (a Preview button with progress and cancel, an "edit preview" section, a stale-preview badge and an optional auto-update) and
+adds a collapsible, icon-only left toolbar. Every cut part comes out watertight.
 It is written in C++20 with Qt 6/OpenGL and the Manifold geometry kernel. The UI and the built-in
-tutorial (F1, searchable, 30 sections) are in Portuguese; the neon animated look can be turned off in Preferences.
+tutorial (F1, searchable, 31 sections) are in Portuguese; the neon animated look can be turned off in Preferences.
 
 - **Download:** see [Releases](https://github.com/cleitinhodev/fractomi/releases) — Windows x64 zip (portable) and Linux x64 tar.gz.
 - **Build:** `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && ninja -C build` (Qt 6.5+, C++20). See [Compilar](#-compilar).
