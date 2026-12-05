@@ -114,6 +114,37 @@ static QWidget* hintChip(const MouseHint& h) {
   return w;
 }
 
+// barra de dicas: largura mínima 0; mostra as dicas na ordem até onde couberem
+void HintsBar::fit() {
+  auto* l = layout();
+  if (!l) return;
+  int x = 0, avail = width();
+  for (int i = 0; i < l->count(); ++i) {
+    QWidget* w = l->itemAt(i)->widget();
+    if (!w) { x += l->itemAt(i)->sizeHint().width(); continue; }
+    int hw = w->sizeHint().width() + l->spacing();
+    bool fits = x + hw <= avail + l->spacing();
+    if (w->isHidden() == fits) w->setVisible(fits);
+    x += hw;
+  }
+}
+QSize HintsBar::sizeHint() const {
+  auto* l = layout();
+  int w = 0, h = 20;
+  if (l)
+    for (int i = 0; i < l->count(); ++i) {
+      QSize s = l->itemAt(i)->widget() ? l->itemAt(i)->widget()->sizeHint() : l->itemAt(i)->sizeHint();
+      w += s.width() + l->spacing();
+      h = std::max(h, s.height());
+    }
+  return {w, h};
+}
+QSize HintsBar::minimumSizeHint() const { return {0, sizeHint().height()}; }
+void HintsBar::resizeEvent(QResizeEvent* e) {
+  QWidget::resizeEvent(e);
+  fit();
+}
+
 static QList<MouseHint> navHints(NavPreset p) {
   switch (p) {
     case NavPreset::Blender: return {{"MMB", "Girar"}, {"Shift+MMB", "Mover vista"}, {"WHEEL", "Zoom"}};
@@ -143,12 +174,49 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   v->setSpacing(0);
   v->addWidget(buildTopBar());
   v->addWidget(new neon::Line);  // linha neon animada sob a barra superior
-  auto* mid = new QHBoxLayout;
-  mid->setSpacing(0);
-  mid->addWidget(buildLeftBar());
-  mid->addWidget(vp_, 1);
-  mid->addWidget(buildRightBar());
-  v->addLayout(mid, 1);
+  // esquerda | vista | direita: as bordas dos painéis são arrastáveis e a largura fica salva
+  mainSplit_ = new QSplitter(Qt::Horizontal);
+  mainSplit_->setObjectName("mainSplit");
+  mainSplit_->setHandleWidth(5);
+  mainSplit_->setChildrenCollapsible(false);
+  mainSplit_->setStyleSheet("QSplitter#mainSplit::handle{background:#1b1f27;}"
+                            "QSplitter#mainSplit::handle:hover{background:#7c5cff;}");
+  leftBar_ = buildLeftBar();
+  rightBar_ = buildRightBar();
+  mainSplit_->addWidget(leftBar_);
+  mainSplit_->addWidget(vp_);
+  mainSplit_->addWidget(rightBar_);
+  mainSplit_->setStretchFactor(0, 0);
+  mainSplit_->setStretchFactor(1, 1);
+  mainSplit_->setStretchFactor(2, 0);
+  for (int k : {1, 2}) mainSplit_->handle(k)->setToolTip("Arraste para mudar a largura do painel (duplo clique: largura padrão)");
+  {
+    QSettings st;
+    int lw = std::clamp(st.value("ui/leftPanelWidth", 212).toInt(), leftBar_->minimumWidth(), leftBar_->maximumWidth());
+    int rw = std::clamp(st.value("ui/rightPanelWidth", 344).toInt(), rightBar_->minimumWidth(), rightBar_->maximumWidth());
+    mainSplit_->setSizes({lw, std::max(400, width() - lw - rw), rw});
+  }
+  connect(mainSplit_, &QSplitter::splitterMoved, this, [this] {
+    auto sz = mainSplit_->sizes();
+    if (sz.size() != 3) return;
+    QSettings st;
+    st.setValue("ui/leftPanelWidth", sz[0]);
+    st.setValue("ui/rightPanelWidth", sz[2]);
+  });
+  // duplo clique na borda volta à largura padrão
+  struct HandleReset : QObject {
+    MainWindow* w;
+    int which;
+    HandleReset(MainWindow* ww, int k) : QObject(ww), w(ww), which(k) {}
+    bool eventFilter(QObject*, QEvent* e) override {
+      if (e->type() != QEvent::MouseButtonDblClick) return false;
+      w->resetPanelWidth(which);
+      return true;
+    }
+  };
+  mainSplit_->handle(1)->installEventFilter(new HandleReset(this, 0));
+  mainSplit_->handle(2)->installEventFilter(new HandleReset(this, 2));
+  v->addWidget(mainSplit_, 1);
   v->addWidget(buildStatusBar());
   setCentralWidget(root);
 
@@ -346,7 +414,8 @@ QWidget* MainWindow::buildTopBar() {
 QWidget* MainWindow::buildLeftBar() {
   auto* bar = new QWidget;
   bar->setObjectName("leftbar");
-  bar->setFixedWidth(212);
+  bar->setMinimumWidth(180);
+  bar->setMaximumWidth(360);
   auto* v = new QVBoxLayout(bar);
   v->setContentsMargins(10, 8, 10, 10);
   v->setSpacing(2);
@@ -425,7 +494,8 @@ QWidget* MainWindow::buildLeftBar() {
 QWidget* MainWindow::buildRightBar() {
   auto* bar = new QWidget;
   bar->setObjectName("rightbar");
-  bar->setFixedWidth(344);
+  bar->setMinimumWidth(300);
+  bar->setMaximumWidth(760);
   auto* v = new QVBoxLayout(bar);
   v->setContentsMargins(0, 0, 0, 0);
   auto* split = new QSplitter(Qt::Vertical);
@@ -526,10 +596,13 @@ QWidget* MainWindow::buildStatusBar() {
   auto* h = new QHBoxLayout(bar);
   h->setContentsMargins(12, 0, 12, 0);
   h->setSpacing(10);
-  hintsBox_ = new QWidget;
+  // as dicas nunca aumentam a largura mínima da janela (antes, com vários contornos, a janela passava da tela
+  // e o painel da direita "entrava" para fora); as que não cabem ficam ocultas
+  hintsBox_ = new HintsBar;
   hintsLay_ = new QHBoxLayout(hintsBox_);
   hintsLay_->setContentsMargins(0, 0, 0, 0);
   hintsLay_->setSpacing(4);
+  hintsLay_->setSizeConstraint(QLayout::SetNoConstraint);
   h->addWidget(hintsBox_);
   statusMsg_ = new QLabel;
   statusMsg_->setStyleSheet("color:#9aa3b2;");
@@ -606,6 +679,19 @@ void MainWindow::updateHints() {
   hintsLay_->addWidget(sep);
   hintsLay_->addSpacing(6);
   for (auto& h : navHints(vp_->preset)) hintsLay_->addWidget(hintChip(h));
+  static_cast<HintsBar*>(hintsBox_)->fit();
+}
+
+void MainWindow::resetPanelWidth(int which) {
+  auto sz = mainSplit_->sizes();
+  if (sz.size() != 3) return;
+  int def = which == 0 ? 212 : 344;
+  int total = sz[0] + sz[1] + sz[2];
+  sz[which] = def;
+  sz[1] = total - sz[0] - sz[2];
+  mainSplit_->setSizes(sz);
+  QSettings st;
+  st.setValue(which == 0 ? "ui/leftPanelWidth" : "ui/rightPanelWidth", def);
 }
 
 void MainWindow::keyPressEvent(QKeyEvent* e) {

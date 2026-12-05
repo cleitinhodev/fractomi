@@ -1656,6 +1656,241 @@ bool MainWindow::autotest(const QString& dir) {
     L.check(t->contourCount() == 1 && t->pts_.empty(), "descartar tudo volta a um contorno vazio");
   }
 
+  // 16. v1.5.0 — painel da direita redimensionável (sem estouro com vários contornos) + Fenda (recorte sem separar)
+  {
+    L.line("== v1.5.0: painel redimensionável e fenda");
+    auto key = [&](int k, Qt::KeyboardModifiers m = Qt::NoModifier) {
+      QKeyEvent ev(QEvent::KeyPress, k, m);
+      QApplication::sendEvent(vp_, &ev);
+      pump(30);
+    };
+    ContourTool* t = nullptr;
+    auto waitMany = [&] {
+      QElapsedTimer w;
+      w.start();
+      do pump(30);
+      while ((busy_ || t->computing_ || (t->debounce_ && t->debounce_->isActive()) || t->prevGen_ != t->gen_) && w.elapsed() < 90000);
+      pump(250);
+      return t->many_ && t->prevGen_ == t->gen_;
+    };
+    auto surf = [&](vec3 p) {
+      Hit h;
+      if (doc_->count() && doc_->part(0)->bvh && doc_->part(0)->bvh->raycast(p, vec3(0, 1, 0), h)) return h.p;
+      return p;
+    };
+    auto hexPt = [&](float cx, float cz, float r, float i) {
+      float a = i / 6.0f * 6.2831853f;
+      return surf(vec3(cx + r * std::cos(a), -60, cz + r * std::sin(a)));
+    };
+    int w0 = width();
+    int scrW = screen() ? screen()->availableGeometry().width() : 1920;
+    auto panelOk = [&](QString& why) {
+      QScrollArea* sa = panelScroll_;
+      int vw = sa->viewport()->width();
+      QWidget* pg = t->panel();
+      int over = 0;
+      for (QWidget* w : pg->findChildren<QWidget*>())
+        if (w->isVisibleTo(pg) && w->width() > 0) {
+          QPoint tr = w->mapTo(pg, QPoint(w->width(), 0));
+          if (tr.x() > pg->width() + 1) ++over;
+        }
+      bool noH = !sa->horizontalScrollBar()->isVisible();
+      bool fit = pg->width() <= vw && sa->widget()->width() <= vw && pg->minimumSizeHint().width() <= vw;
+      bool win = minimumSizeHint().width() <= scrW && width() == w0;
+      why = QString("viewport %1 · página %2 (mín %3) · fora %4 · janela %5 (mín %6)")
+                .arg(vw).arg(pg->width()).arg(pg->minimumSizeHint().width()).arg(over).arg(width()).arg(minimumSizeHint().width());
+      return noH && fit && over == 0 && win;
+    };
+    fresh();
+    setTool("contour");
+    t = static_cast<ContourTool*>(tool_);
+    t->prm_ = loopcut::Params();
+    t->syncPanel();
+    doc_->ensureCaches(0);
+    vp_->viewFrom(vec3(0, -1, 0), false);
+    vp_->cam.setTargetDist(vec3(0, -40, 72), 90);
+    idle(200);
+    // a) 1, 2 e 3 contornos: nada passa da largura do painel, sem rolagem horizontal, a janela não cresce
+    int mn0 = minimumSizeHint().width();
+    const float xs[3] = {-6.0f, 6.0f, 0.0f}, zs[3] = {72, 72, 60};
+    bool allFit = true;
+    for (int n = 0; n < 3; ++n) {
+      if (n > 0) t->newContour();
+      for (int i = 0; i < 6; ++i) click(vp_, proj(hexPt(xs[n], zs[n], 3.0f, i)));
+      click(vp_, proj(hexPt(xs[n], zs[n], 3.0f, 0)));
+      if (n == 1) t->renameContour(1, "Contorno com um nome bem comprido para testar a quebra de linha no painel");
+      waitMany();
+      pump(200);
+      QString why;
+      bool ok = panelOk(why);
+      allFit &= ok;
+      L.check(ok && t->contourCount() == n + 1, QString("%1 contorno(s): painel cabe na largura, sem rolagem horizontal (%2)").arg(n + 1).arg(why));
+    }
+    // a janela não ultrapassa a tela por causa das dicas da barra de status
+    L.check(minimumSizeHint().width() <= mn0 && minimumSizeHint().width() <= scrW,
+            QString("largura mínima da janela não cresce com as dicas dos contornos (%1 → %2 px, tela %3)").arg(mn0).arg(minimumSizeHint().width()).arg(scrW));
+    // b) arrastar a borda do painel direito: alarga, salva e o conteúdo acompanha
+    t->selectContour(2);
+    t->removeActive();  // fica com 2 contornos (um de nome comprido) para a captura
+    t->selectContour(1);
+    pump(100);
+    int r0 = rightBar_->width();
+    {
+      QWidget* hd = mainSplit_->handle(2);
+      QPoint g0 = hd->mapToGlobal(hd->rect().center());
+      mouse(hd, QEvent::MouseButtonPress, hd->mapFromGlobal(g0), Qt::LeftButton, Qt::LeftButton);
+      for (int k = 1; k <= 6; ++k) mouse(hd, QEvent::MouseMove, hd->mapFromGlobal(g0 - QPoint(30 * k, 0)), Qt::NoButton, Qt::LeftButton);
+      mouse(hd, QEvent::MouseButtonRelease, hd->mapFromGlobal(g0 - QPoint(180, 0)), Qt::LeftButton, Qt::NoButton);
+      pump(250);
+    }
+    int r1 = rightBar_->width();
+    QString why;
+    bool okWide = panelOk(why);
+    L.check(r1 >= r0 + 150 && r1 <= r0 + 210 && QSettings().value("ui/rightPanelWidth").toInt() == r1 && okWide,
+            QString("arrastar a borda do painel direito: %1 → %2 px, largura salva, conteúdo acompanha (%3)").arg(r0).arg(r1).arg(why));
+    vp_->cam.setTargetDist(vec3(0, -40, 68), 80);
+    idle(150);
+    shot("v15_painel_largo_2_contornos");
+    {
+      QWidget* hd = mainSplit_->handle(1);
+      QPoint g0 = hd->mapToGlobal(hd->rect().center());
+      int l0 = leftBar_->width();
+      mouse(hd, QEvent::MouseButtonPress, hd->mapFromGlobal(g0), Qt::LeftButton, Qt::LeftButton);
+      for (int k = 1; k <= 4; ++k) mouse(hd, QEvent::MouseMove, hd->mapFromGlobal(g0 + QPoint(15 * k, 0)), Qt::NoButton, Qt::LeftButton);
+      mouse(hd, QEvent::MouseButtonRelease, hd->mapFromGlobal(g0 + QPoint(60, 0)), Qt::LeftButton, Qt::NoButton);
+      pump(200);
+      L.check(leftBar_->width() >= l0 + 40 && QSettings().value("ui/leftPanelWidth").toInt() == leftBar_->width(),
+              QString("borda do painel esquerdo também arrasta (%1 → %2 px)").arg(l0).arg(leftBar_->width()));
+    }
+    resetPanelWidth(0);
+    resetPanelWidth(2);
+    pump(200);
+    L.check(std::abs(rightBar_->width() - 344) <= 2 && std::abs(leftBar_->width() - 212) <= 2 && QSettings().value("ui/rightPanelWidth").toInt() == 344,
+            "duplo clique na borda volta à largura padrão");
+    t->clear();
+    // c) FENDA: dois blocos encostados ("braços colados") — fenda entre eles sem separar a peça
+    auto box = [](vec3 lo, vec3 hi) {
+      Mesh m;
+      for (int k = 0; k < 8; ++k) m.V.push_back(vec3((k & 1) ? hi.x : lo.x, (k & 2) ? hi.y : lo.y, (k & 4) ? hi.z : lo.z));
+      m.F = {0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5};
+      return subdivide(subdivide(m, false), false);
+    };
+    Mesh bA = box(vec3(0, 0, 0), vec3(10, 10, 40)), bB = box(vec3(10, 0, 0), vec3(20, 10, 40));
+    auto un = boolean::unionAll({&bA, &bB});
+    setTool("select");
+    doc_->clear();
+    doc_->addPart(un.mesh, "Braços colados");
+    idle();
+    doc_->ensureCaches(0);
+    setTool("contour");
+    t = static_cast<ContourTool*>(tool_);
+    t->prm_ = loopcut::Params();
+    t->syncPanel();
+    vp_->viewFrom(vec3(0, -1, 0), false);
+    vp_->cam.setTargetDist(vec3(10, 0, 20), 75);
+    idle(200);
+    int pid = doc_->part(0)->id;
+    QColor pcol = doc_->part(0)->color;
+    double vol0 = doc_->part(0)->mesh->volume();
+    for (float z : {1.0f, 10.0f, 19.0f, 28.0f}) click(vp_, proj(vec3(10, 0, z)));
+    key(Qt::Key_Return, Qt::ShiftModifier);  // terminar linha (atravessa na direção da vista)
+    t->typeSeg_->setIndex(1, false);
+    t->marginA_->setValue(-3, false);
+    bool got = waitMany();
+    double rem1 = got && t->prev_ && t->prev_->ok ? t->prev_->piece.volume() : 0;
+    L.check(got && t->prev_ && t->prev_->ok && t->prev_->slit && !t->prev_->separates && t->prev_->compAfter == 1 && t->slitBox_->isVisible(),
+            QString("prévia da fenda entre os braços: a peça continua 1 só (lâmina %1 mm³)").arg(rem1, 0, 'f', 1));
+    L.check(t->gpuHas_ && t->pieceN_ == 1 && t->diag_->text().contains("continua inteira"), "lâmina removida destacada na prévia + diagnóstico");
+    vp_->viewFrom(vec3(0.5f, -1, 0.35f), false);
+    vp_->cam.setTargetDist(vec3(10, 0, 18), 70);
+    panelScroll_->ensureWidgetVisible(t->slitBox_, 0, 0);
+    idle(150);
+    shot("v15_fenda_previa");
+    // folga ajustável ao vivo
+    t->gap_->setValue(0.4, false);
+    got = waitMany();
+    double rem2 = got && t->prev_->ok ? t->prev_->piece.volume() : 0;
+    L.check(got && rem2 > rem1 * 1.6 && !t->prev_->separates, QString("folga da fenda 0,4 mm na prévia: lâmina %1 → %2 mm³").arg(rem1, 0, 'f', 1).arg(rem2, 0, 'f', 1));
+    t->gap_->setValue(0.2, false);
+    got = waitMany();
+    // aplicar: a MESMA peça (id, nome, cor) recebe a fenda; continua inteira e fechada
+    key(Qt::Key_Return);
+    idle();
+    pump(200);
+    const Part* P0 = doc_->count() ? doc_->part(0) : nullptr;
+    double vol1 = P0 ? P0->mesh->volume() : 0;
+    L.check(doc_->count() == 1 && P0 && P0->id == pid && P0->name == "Braços colados" && P0->color == pcol && components(*P0->mesh) == 1 && allSolid(),
+            QString("Recortar com fenda: mesma peça e camada, 1 componente, fechada (volume %1 → %2)").arg(vol0, 0, 'f', 0).arg(vol1, 0, 'f', 1));
+    {
+      Bvh bv;
+      bv.build(P0->mesh);
+      Hit h1, h2;
+      bool a = bv.raycast(vec3(5, 5, 15), vec3(1, 0, 0), h1, 20), b = bv.raycast(vec3(15, 5, 15), vec3(-1, 0, 0), h2, 20);
+      float g = (a && b) ? h2.p.x - h1.p.x : -1;
+      L.check(g > 0.15f && g < 0.25f && std::abs((vol0 - vol1) - rem1) < 1.0, QString("faces individuais dos braços com folga de %1 mm (encaixam certinho)").arg(g, 0, 'f', 2));
+    }
+    L.check(t->isApplied() && t->pts_.size() == 4 && t->cutBtn2_->text().contains("Reaplicar"), "depois de aplicar, o contorno continua editável (Reaplicar fenda)");
+    panelScroll_->ensureWidgetVisible(t->diag_, 0, 40);
+    idle(100);
+    shot("v15_fenda_aplicada");
+    // reajustar depois de aplicar
+    t->gap_->setValue(0.3, false);
+    got = waitMany();
+    key(Qt::Key_Return);
+    idle();
+    pump(200);
+    double vol2 = doc_->part(0)->mesh->volume();
+    L.check(doc_->count() == 1 && doc_->part(0)->id == pid && doc_->undoLabel() == "Reajustar fenda" && vol2 < vol1 - 20 && components(*doc_->part(0)->mesh) == 1,
+            QString("reajustar a folga e reaplicar na mesma peça (%1 → %2 mm³)").arg(vol1, 0, 'f', 1).arg(vol2, 0, 'f', 1));
+    doc_->undo();
+    idle();
+    doc_->undo();
+    idle();
+    pump(200);
+    L.check(doc_->count() == 1 && std::abs(doc_->part(0)->mesh->volume() - vol0) < 1e-3 && t->pts_.size() == 4 && t->prm_.slit,
+            "desfazer volta a peça original e mantém o contorno da fenda para ajustar");
+    // d) fenda + corte normal no mesmo recorte (um passo de desfazer); desfazer devolve os contornos
+    t->gap_->setValue(0.2, false);
+    waitMany();
+    vp_->viewFrom(vec3(0, -1, 0), false);
+    vp_->cam.setTargetDist(vec3(10, 0, 20), 75);
+    idle(150);
+    for (vec3 q : {vec3(2, 0, 33), vec3(7, 0, 33), vec3(7, 0, 38), vec3(2, 0, 38)}) click(vp_, proj(q));
+    click(vp_, proj(vec3(2, 0, 33)));
+    t->typeSeg_->setIndex(0, false);
+    got = waitMany();
+    L.check(t->contourCount() == 2 && t->closed_ && !t->prm_.slit && t->cs_[0].prm.slit && got && t->many_->per.size() == 2 && t->many_->ok,
+            "contorno 1 = fenda, contorno 2 = corte normal (cada um com o seu tipo)");
+    key(Qt::Key_Return);
+    idle();
+    pump(200);
+    L.check(doc_->count() == 2 && allSolid() && components(*doc_->part(0)->mesh) == 1, QString("fenda + corte juntos: %1 peças fechadas").arg(doc_->count()));
+    doc_->undo();
+    idle();
+    pump(200);
+    L.check(doc_->count() == 1 && t->contourCount() == 2 && t->cs_[0].prm.slit, "um Ctrl+Z desfaz os dois e devolve os contornos para ajustar");
+    // e) faca de ponta a ponta separaria: avisa; "Reduzir até ficar unida" resolve
+    t->clear();
+    for (float x : {1.0f, 10.0f, 19.0f}) click(vp_, proj(vec3(x, 0, 35)));
+    key(Qt::Key_Return, Qt::ShiftModifier);
+    t->typeSeg_->setIndex(1, false);
+    t->marginA_->setValue(-3, false);
+    t->marginB_->setValue(-3, false);
+    got = waitMany();
+    L.check(got && t->prev_->ok && t->prev_->separates && t->diag_->text().contains("separaria") && t->fitBtn_->isVisible() && t->normalBtn_->isVisible(),
+            "fenda que separaria a peça: aviso + opções reduzir / corte normal");
+    key(Qt::Key_Return);
+    idle();
+    L.check(doc_->count() == 1 && std::abs(doc_->part(0)->mesh->volume() - vol0) < 1e-3, "com “manter unido”, não aplica a fenda que separaria");
+    t->fitActive();
+    idle();
+    got = waitMany();
+    L.check(got && t->prev_->ok && !t->prev_->separates && t->prm_.mode == loopcut::Mode::Depth, QString("reduzir até ficar unida: profundidade %1 mm").arg(t->prm_.depth, 0, 'f', 1));
+    t->normalBtn_->click();
+    L.check(!t->prm_.slit && t->typeSeg_->index() == 0, "usar corte normal troca o tipo do contorno");
+    t->clear();
+  }
+
   // 11. desempenho de desenho com malha grande
   {
     fresh();

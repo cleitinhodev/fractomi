@@ -61,10 +61,7 @@ QList<MouseHint> ContourTool::hints() const {
 
 void ContourTool::activate() {
   // o documento pode ter mudado com outra ferramenta ativa (abrir arquivo, desfazer…)
-  if (partId_ >= 0) {
-    int i = doc()->indexOf(partId_);
-    if (i < 0 || doc()->part(i)->mesh != mesh_) clear();
-  }
+  docChanged();
   updateUi();
 }
 void ContourTool::deactivate() {
@@ -72,6 +69,8 @@ void ContourTool::deactivate() {
 }
 
 void ContourTool::clear() {
+  applied_.reset();
+  appliedUids_.clear();
   cs_.assign(1, CState{});
   cs_[0].uid = nextUid_++;
   cur_ = 0;
@@ -103,9 +102,69 @@ void ContourTool::clear() {
 }
 
 void ContourTool::docChanged() {
-  if (partId_ < 0) return;
+  if (partId_ >= 0) {
+    int i = doc()->indexOf(partId_);
+    // a peça pode mostrar a malha original (mesh_) ou a fenda aplicada (applied_): nos dois casos os contornos continuam
+    if (i < 0 || (doc()->part(i)->mesh != mesh_ && !(applied_ && doc()->part(i)->mesh == applied_))) clear();
+    else { updateUi(); return; }
+  }
+  tryRestoreStash();
+}
+
+bool ContourTool::isApplied() const {
+  if (!applied_ || partId_ < 0) return false;
   int i = doc()->indexOf(partId_);
-  if (i < 0 || doc()->part(i)->mesh != mesh_) clear();
+  return i >= 0 && doc()->part(i)->mesh == applied_;
+}
+
+void ContourTool::tryRestoreStash() {
+  // depois de desfazer um recorte: a peça original voltou → os contornos voltam para ajustar e recortar de novo
+  if (stash_.partId < 0 || anyPts() || stash_.cs.empty()) return;
+  int i = doc()->indexOf(stash_.partId);
+  if (i < 0 || doc()->part(i)->mesh != stash_.base) return;
+  partId_ = stash_.partId;
+  mesh_ = stash_.base;
+  sc_.reset();
+  ctx_.reset();
+  ensureCtx();
+  cs_ = stash_.cs;
+  for (auto& c : cs_) {
+    nextUid_ = std::max(nextUid_, c.uid + 1);
+    c.segs = segsFor(c);
+  }
+  undo_.clear();
+  redo_.clear();
+  loadActive(std::clamp(stash_.cur, 0, int(cs_.size()) - 1));
+  changed();
+  toast("Recorte desfeito: os contornos voltaram — ajuste e recorte de novo", 1);
+}
+
+void ContourTool::setSlit(bool on) {
+  prm_.slit = on;
+  syncPanel();
+  changed();
+  status(on ? "Fenda: recorta sem separar a peça (a peça continua uma só)" : "Corte normal: separa as partes");
+}
+
+void ContourTool::fitActive() {
+  if (!previewActive() || !mesh_) return;
+  ensureCtx();
+  auto ctx = ctx_;
+  auto c = ctrls();
+  auto P = params();
+  int uid = cs_[cur_].uid;
+  mw_->run<lc::FitResult>("Ajustando a fenda", [ctx, c, P]() { return lc::fitJoined(*ctx, c, P); },
+                          [this, uid](lc::FitResult& f, double) {
+                            if (cs_[cur_].uid != uid) return;
+                            if (!f.ok) { toast("Não deu para manter unida: " + QString::fromStdString(f.note), 3); return; }
+                            prm_.mode = f.params.mode;
+                            prm_.depth = f.params.depth;
+                            prm_.slitMarginA = f.params.slitMarginA;
+                            prm_.slitMarginB = f.params.slitMarginB;
+                            syncPanel();
+                            changed();
+                            toast("Fenda ajustada para manter a peça inteira ✓ (" + QString::fromStdString(f.note) + ")", 1);
+                          });
 }
 
 void ContourTool::ensureCtx() {
@@ -553,6 +612,7 @@ void ContourTool::refreshList() {
     for (size_t j = 0; many_ && j < manyUids_.size() && j < many_->per.size(); ++j)
       if (manyUids_[j] == uid) {
         if (!many_->per[j].ok) st = "✗ erro";
+        else if (many_->per[j].slit && many_->per[j].separates) st = "✗ separaria";
         else if (j < many_->overlap.size() && !many_->overlap[j].empty()) st = "⚠ sobreposição";
         else st = "✓ ok";
       }
@@ -808,7 +868,12 @@ void ContourTool::applyJobs(bool onlySel) {
   int skipped = 0;
   for (int k = 0; k < int(S.size()); ++k) names.push_back(nameOf(k).toStdString());
   if (onlySel) {
-    if (ready(S[cur_])) { jobs.push_back({ctrlsOf(S[cur_].pts), paramsOf(S[cur_]), cur_}); uids.push_back(S[cur_].uid); }
+    // fendas já aplicadas (editáveis) continuam valendo
+    bool app = isApplied();
+    for (int k = 0; k < int(S.size()); ++k) {
+      bool was = app && std::find(appliedUids_.begin(), appliedUids_.end(), S[k].uid) != appliedUids_.end();
+      if ((k == cur_ || (was && S[k].visible)) && ready(S[k])) { jobs.push_back({ctrlsOf(S[k].pts), paramsOf(S[k]), k}); uids.push_back(S[k].uid); }
+    }
   } else {
     for (int k = 0; k < int(S.size()); ++k) {
       if (S[k].visible && ready(S[k])) { jobs.push_back({ctrlsOf(S[k].pts), paramsOf(S[k]), k}); uids.push_back(S[k].uid); }
@@ -846,13 +911,37 @@ void ContourTool::applyJobs(bool onlySel) {
       for (auto& r : m.per)
         if (!r.ok && !r.error.empty()) { hint = r.hint; break; }
       QString err = QString::fromStdString(m.error);
-      if (!multi && m.per.size() == 1) err = QString::fromStdString(m.per[0].error);
+      if (!multi && m.per.size() == 1 && !m.per[0].error.empty()) err = QString::fromStdString(m.per[0].error);
+      if (m.error.find("separaria") != std::string::npos)
+        hint = "Use “Reduzir até ficar unida”, diminua a profundidade, aumente a margem ou troque para o corte normal.";
       toast("Não foi possível recortar: " + err + (hint.empty() ? "" : "\n" + QString::fromStdString(hint)), 3);
       return;
     }
     QString nm = doc()->part(i)->name;
     bool solid = true;
-    for (auto& r : m.per) solid &= r.pieceSolid && r.restSolid;
+    for (auto& r : m.per) solid &= r.slit ? r.restSolid : (r.pieceSolid && r.restSolid);
+    bool allSlit = !m.per.empty();
+    for (auto& r : m.per) allSlit &= r.slit;
+    if (allSlit && m.parts.size() == 1) {
+      // fenda: a MESMA peça (mesmo nome, cor, pasta) recebe a fenda; os contornos continuam editáveis
+      bool again = isApplied();
+      auto np = share(std::move(m.parts[0].mesh));
+      stash_ = {id, mesh_, states(), cur_};
+      applied_ = np;
+      appliedUids_ = uids;
+      doc()->begin(again ? "Reajustar fenda" : uids.size() > 1 ? QString("Fendas (%1)").arg(uids.size()) : QString("Fenda"));
+      doc()->setMeshPtr(i, np);
+      gpuDirty_ = true;
+      refreshList();
+      updateUi();
+      refresh();
+      toast(QString(again ? "Fenda reaplicada ✓" : "Fenda aplicada na mesma peça ✓") +
+                (solid ? " — peça inteira e fechada" : " — uma parte ficou aberta (use Verificar e reparar)") +
+                "\nOs contornos continuam editáveis: ajuste a folga e clique em Reaplicar (Ctrl+Z desfaz)",
+            solid ? 1 : 2);
+      return;
+    }
+    stash_ = {id, mesh_, states(), cur_};
     std::vector<std::pair<Mesh, QString>> out;
     int nr = 0;
     for (auto& pt : m.parts) {
@@ -1174,6 +1263,7 @@ void ContourTool::drawGL(Renderer& R) {
       };
       for (auto& pt : many_->parts) add(pt);
       for (auto& pt : many_->dropped) add(pt);
+      for (auto& pt : many_->slabs) add(pt);  // fenda: lâmina removida destacada na cor do contorno
       if (!rest.empty()) {
         R.upload(restGpu_, rest);
         while (pieceGpus_.size() < nj) pieceGpus_.push_back(std::make_unique<GpuMesh>());
@@ -1189,7 +1279,7 @@ void ContourTool::drawGL(Renderer& R) {
           vec3 dir = pb.center() - pr.center;
           if (glm::length(dir) < 1e-4f) dir = pr.normal;
           if (glm::length(dir) < 1e-6f) dir = vec3(0, 0, 1);
-          pieceOff_[j] = glm::normalize(dir) * (pb.diag() * 0.25f + 2.0f);
+          pieceOff_[j] = many_->per[j].slit ? vec3(0) : glm::normalize(dir) * (pb.diag() * 0.25f + 2.0f);
         }
         pieceN_ = int(nj);
         if (pieceN_ == 1) explodeOff_ = pieceOff_[0];
@@ -1359,7 +1449,21 @@ void ContourTool::updateUi() {
   int nReady = 0;
   for (int k = 0; k < int(cs_.size()); ++k)
     if ((k == cur_ ? previewActive() : ready(cs_[k])) && cs_[k].visible) ++nReady;
-  if (cutBtn2_) cutBtn2_->setText(multi ? QString("Recortar todos (%1)  (Enter)").arg(nReady) : QString("Recortar  (Enter)"));
+  bool app = isApplied();
+  if (cutBtn2_)
+    cutBtn2_->setText(app ? QString("Reaplicar fenda  (Enter)")
+                          : multi ? QString("Recortar todos (%1)  (Enter)").arg(nReady) : QString("Recortar  (Enter)"));
+  if (cutBtn_) {
+    QString tx = app ? "Reaplicar" : "Recortar";
+    if (cutBtn_->text().isEmpty() && cutBtn_->property("fullText").isValid()) {  // barra compacta (só ícones)
+      cutBtn_->setProperty("fullText", tx);
+      cutBtn_->setToolTip(tx + " — aplica exatamente o que a prévia mostra (Enter)");
+    } else
+      cutBtn_->setText(tx);
+  }
+  bool sep = prev_ && prev_->ok && prev_->slit && prev_->separates && prevGen_ == gen_;
+  if (fitBtn_) fitBtn_->setVisible(sep);
+  if (normalBtn_) normalBtn_->setVisible(sep);
   if (cutSelBtn_) {
     cutSelBtn_->setVisible(multi);
     cutSelBtn_->setEnabled(previewActive());
@@ -1390,6 +1494,16 @@ void ContourTool::updateUi() {
                                     : "Feche o laço (ou termine a linha) para ver a prévia do recorte.";
     } else if (computing_ || prevGen_ != gen_ || !prev_) {
       d = "⏳ Atualizando prévia…";
+    } else if (prev_->ok && prev_->slit) {
+      if (prev_->separates)
+        d = QString("<span style='color:#ff8a96'>✗ A fenda separaria a peça em %1 partes</span><br><b>Dica:</b> reduza a profundidade, "
+                    "aumente a margem nas pontas — ou use “Reduzir até ficar unida” / “Usar corte normal”.").arg(prev_->compAfter);
+      else
+        d = QString("<span style='color:#7be495'>✓ Fenda pronta — a peça continua inteira</span><br>Material removido (lâmina): %1 mm³ · "
+                    "folga %2 mm").arg(QLocale().toString(prev_->piece.volume(), 'f', 1)).arg(QLocale().toString(prm_.slitGap, 'f', 2));
+      d += prev_->restSolid ? "<br>A peça fica fechada (estanque) ✓" : "<br><span style='color:#ffb04a'>A peça fica aberta</span>";
+      if (isApplied()) d += "<br><span style='color:#5bd1ff'>Fenda aplicada — continua editável: ajuste e clique em Reaplicar.</span>";
+      d += notes(prev_->notes);
     } else if (prev_->ok) {
       d = QString("<span style='color:#7be495'>✓ Pronto para recortar</span><br>Recorte (laranja): %1 mm³ · resto: %2 mm³")
               .arg(QLocale().toString(prev_->piece.volume(), 'f', 0))
@@ -1451,6 +1565,16 @@ void ContourTool::syncPanel() {
   if (explodeT_) explodeT_->setChecked(explode_);
   if (cutterT_) cutterT_->setChecked(showCutter_);
   if (depth_) depth_->setEnabled(prm_.mode == lc::Mode::Depth);
+  bool sl = prm_.slit;
+  if (typeSeg_) typeSeg_->setIndex(sl ? 1 : 0);
+  if (slitBox_) slitBox_->setVisible(sl);
+  for (auto* w : cutOnly_) w->setVisible(!sl);
+  if (gap_) gap_->setValue(prm_.slitGap);
+  if (marginA_) marginA_->setValue(prm_.slitMarginA);
+  if (marginB_) marginB_->setValue(prm_.slitMarginB);
+  if (relief_) { relief_->setValue(prm_.slitRelief); relief_->setEnabled(prm_.slitRound); }
+  if (roundT_) { QSignalBlocker b(roundT_); roundT_->setChecked(prm_.slitRound); }
+  if (joinT_) { QSignalBlocker b(joinT_); joinT_->setChecked(prm_.keepJoined); }
   if (smooth_) smooth_->setEnabled(prm_.path != lc::Path::Straight);
 }
 
@@ -1609,6 +1733,58 @@ QWidget* ContourTool::createPanel() {
 
   // 3. prévia / forma do corte
   auto* c2 = new Card("Prévia do recorte", "scissors");
+  c2->body()->addWidget(mutedLabel("Tipo de recorte (deste contorno)"));
+  typeSeg_ = new Segmented({"Separar", "Fenda (unida)"}, {"scissors", "knife"});
+  typeSeg_->button(0)->setToolTip("Corte normal: separa o recorte do resto em peças diferentes");
+  typeSeg_->button(1)->setToolTip("Fenda: remove só uma lâmina fina ao longo do contorno — a peça continua UMA só, com faces "
+                                  "fechadas dos dois lados (ex.: separar braços colados, fatiar metade sem separar)");
+  connect(typeSeg_, &Segmented::changed, this, [this](int i) { setSlit(i == 1); });
+  c2->body()->addWidget(typeSeg_);
+  slitBox_ = new QWidget;
+  {
+    auto* sv = new QVBoxLayout(slitBox_);
+    sv->setContentsMargins(0, 0, 0, 0);
+    sv->setSpacing(8);
+    sv->addWidget(mutedLabel("A fenda abre um espaço fino ao longo do contorno sem separar a peça: as faces dos dois lados são "
+                             "fechadas e continuam encaixando certinho."));
+    gap_ = new NumField("Folga da fenda", 0.05, 2, prm_.slitGap, 2, "mm", 0.05);
+    gap_->setToolTip("Espessura da lâmina removida");
+    connect(gap_, &NumField::changed, this, [this](double v) { prm_.slitGap = float(v); changed(); });
+    sv->addWidget(gap_);
+    auto* note = mutedLabel("Impressão: é preciso uma folga mínima para as faces não grudarem — cerca de 0,2–0,3 mm em FDM e "
+                            "0,1–0,15 mm em resina.");
+    note->setStyleSheet("color:#ffcf7a;");
+    sv->addWidget(note);
+    marginA_ = new NumField("Margem no início", -50, 50, prm_.slitMarginA, 1, "mm", 0.5);
+    marginA_->setToolTip("Para a fenda antes do 1º ponto (deixa uma ponte). Negativo: passa da ponta (abre até a borda)");
+    connect(marginA_, &NumField::changed, this, [this](double v) { prm_.slitMarginA = float(v); changed(); });
+    sv->addWidget(marginA_);
+    marginB_ = new NumField("Margem no fim", -50, 50, prm_.slitMarginB, 1, "mm", 0.5);
+    marginB_->setToolTip("Para a fenda antes do último ponto. Num laço, as duas margens abrem uma ponte em volta do 1º ponto");
+    connect(marginB_, &NumField::changed, this, [this](double v) { prm_.slitMarginB = float(v); changed(); });
+    sv->addWidget(marginB_);
+    roundT_ = new Toggle("Ponta arredondada (alívio)", prm_.slitRound);
+    roundT_->setToolTip("Arredonda as pontas da fenda e faz um furinho de alívio para não trincar");
+    connect(roundT_, &Toggle::toggled, this, [this](bool b) { prm_.slitRound = b; syncPanel(); changed(); });
+    sv->addWidget(roundT_);
+    relief_ = new NumField("Raio do alívio", 0, 3, prm_.slitRelief, 2, "mm", 0.1);
+    connect(relief_, &NumField::changed, this, [this](double v) { prm_.slitRelief = float(v); changed(); });
+    sv->addWidget(relief_);
+    joinT_ = new Toggle("Garantir que a peça continue inteira", prm_.keepJoined);
+    joinT_->setToolTip("Avisa e não aplica se a fenda separaria a peça");
+    connect(joinT_, &Toggle::toggled, this, [this](bool b) { prm_.keepJoined = b; changed(); });
+    sv->addWidget(joinT_);
+    fitBtn_ = makeButton("Reduzir até ficar unida", "sparkles", "primary");
+    fitBtn_->setToolTip("Diminui a profundidade (ou aumenta as margens) até a peça continuar inteira");
+    connect(fitBtn_, &QPushButton::clicked, this, &ContourTool::fitActive);
+    normalBtn_ = makeButton("Usar corte normal", "scissors");
+    connect(normalBtn_, &QPushButton::clicked, this, [this] { setSlit(false); });
+    sv->addWidget(fitBtn_);
+    sv->addWidget(normalBtn_);
+    sv->addWidget(mutedLabel("Na fenda, “Superfície” e “Atravessar” vão de lado a lado na direção do corte; “Profundidade” "
+                             "para na medida escolhida a partir da superfície."));
+  }
+  c2->body()->addWidget(slitBox_);
   c2->body()->addWidget(mutedLabel("Profundidade do corte"));
   depthSeg_ = new Segmented({"Superfície", "Atravessar", "Profundidade"});
   depthSeg_->button(0)->setToolTip("Fecha o recorte com uma tampa pelo contorno (como antes) — D alterna");
@@ -1626,11 +1802,12 @@ QWidget* ContourTool::createPanel() {
   connect(useView, &QPushButton::clicked, this, [this] { dirVec_ = vp()->cam.forward(); dirMode_ = 0; syncPanel(); changed(); });
   c2->body()->addWidget(dirSeg_);
   c2->body()->addWidget(useView);
-  c2->body()->addWidget(mutedLabel("Forma da tampa / fundo"));
+  { auto* l = mutedLabel("Forma da tampa / fundo"); cutOnly_.push_back(l); c2->body()->addWidget(l); }
   capSeg_ = new Segmented({"Plana", "Abaulada", "Seguir pontos"});
   capSeg_->button(2)->setToolTip("A tampa acompanha a altura dos pontos (molde que segue o contorno) — N alterna");
   connect(capSeg_, &Segmented::changed, this, [this](int i) { prm_.cap = lc::Cap(i); changed(); });
   c2->body()->addWidget(capSeg_);
+  cutOnly_.push_back(capSeg_);
   bulge_ = new SliderField("Curvatura / Bojo", -100, 100, prm_.bulge * 100, 0, "%");
   bulge_->setToolTip("Deixa a tampa oval para fora (+) ou para dentro (−) do recorte — teclas [ e ]");
   connect(bulge_, &SliderField::changed, this, [this](double v) {
@@ -1642,6 +1819,7 @@ QWidget* ContourTool::createPanel() {
     changed();
   });
   c2->body()->addWidget(bulge_);
+  cutOnly_.push_back(bulge_);
   offset_ = new NumField("Deslocar contorno", -20, 20, prm_.offset, 2, "mm", 0.25);
   offset_->setToolTip("+ cresce o contorno, − encolhe");
   connect(offset_, &NumField::changed, this, [this](double v) { prm_.offset = float(v); changed(); });
@@ -1650,16 +1828,20 @@ QWidget* ContourTool::createPanel() {
   kerf_->setToolTip("Espaço removido entre o recorte e o resto (atravessar/profundidade), p/ encaixe com folga");
   connect(kerf_, &NumField::changed, this, [this](double v) { prm_.kerf = float(v); changed(); });
   c2->body()->addWidget(kerf_);
-  c2->body()->addWidget(mutedLabel("O que manter"));
+  cutOnly_.push_back(kerf_);
+  { auto* l = mutedLabel("O que manter"); cutOnly_.push_back(l); c2->body()->addWidget(l); }
   keepSeg_ = new Segmented({"As duas", "Só recorte", "Só resto"});
   connect(keepSeg_, &Segmented::changed, this, [this](int i) { prm_.keep = lc::Keep(i); updateUi(); });
   c2->body()->addWidget(keepSeg_);
+  cutOnly_.push_back(keepSeg_);
   auto* fl = makeButton("Inverter lado (I)", "rotate");
   connect(fl, &QPushButton::clicked, this, [this] { flip(); });
   c2->body()->addWidget(fl);
+  cutOnly_.push_back(fl);
   explodeT_ = new Toggle("Afastar o recorte na prévia (E)", explode_);
   connect(explodeT_, &Toggle::toggled, this, [this](bool b) { explode_ = b; refresh(); });
   c2->body()->addWidget(explodeT_);
+  cutOnly_.push_back(explodeT_);
   cutterT_ = new Toggle("Mostrar superfície de corte", showCutter_);
   connect(cutterT_, &Toggle::toggled, this, [this](bool b) { showCutter_ = b; refresh(); });
   c2->body()->addWidget(cutterT_);
@@ -1726,6 +1908,13 @@ QJsonObject paramsJson(const lc::Params& prm, int dirMode, const vec3& dirVec) {
   pr["desembaracar"] = prm.untangle;
   pr["direcaoModo"] = dirMode;
   pr["direcao"] = v3j(dirVec);
+  pr["fenda"] = prm.slit;
+  pr["folgaFenda"] = prm.slitGap;
+  pr["margemInicio"] = prm.slitMarginA;
+  pr["margemFim"] = prm.slitMarginB;
+  pr["pontaRedonda"] = prm.slitRound;
+  pr["alivio"] = prm.slitRelief;
+  pr["manterUnido"] = prm.keepJoined;
   return pr;
 }
 void parseParams(const QJsonObject& pr, lc::Params& prm, int& dirMode, vec3& dirVec) {
@@ -1742,6 +1931,13 @@ void parseParams(const QJsonObject& pr, lc::Params& prm, int& dirMode, vec3& dir
   prm.untangle = pr["desembaracar"].toBool(true);
   dirMode = pr["direcaoModo"].toInt(0);
   if (pr.contains("direcao")) dirVec = jv3(pr["direcao"]);
+  prm.slit = pr["fenda"].toBool(false);
+  prm.slitGap = std::clamp(float(pr["folgaFenda"].toDouble(0.2)), 0.05f, 2.0f);
+  prm.slitMarginA = float(pr["margemInicio"].toDouble(0));
+  prm.slitMarginB = float(pr["margemFim"].toDouble(0));
+  prm.slitRound = pr["pontaRedonda"].toBool(true);
+  prm.slitRelief = float(pr["alivio"].toDouble(0.6));
+  prm.keepJoined = pr["manterUnido"].toBool(true);
 }
 }  // namespace
 

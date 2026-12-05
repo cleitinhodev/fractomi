@@ -258,6 +258,10 @@ class ContourTool : public Tool {
   std::vector<QColor> pieceCol_;
   std::vector<r3d::vec3> pieceOff_;
   int pieceN_ = 0;
+  // fenda aplicada que continua editável (a peça é a mesma; os contornos ficam sobre a malha original mesh_)
+  r3d::MeshPtr applied_;
+  std::vector<int> appliedUids_;
+  struct Stash { int partId = -1; r3d::MeshPtr base; std::vector<CState> cs; int cur = 0; } stash_;  // desfazer devolve os contornos
   std::vector<Pt> pts_;
   bool closed_ = false, lasso_ = false, drawing_ = false, lineDone_ = false;
   int partId_ = -1, dragPt_ = -1, hoverPt_ = -1, hoverSeg_ = -1, selPt_ = -1;
@@ -289,6 +293,12 @@ class ContourTool : public Tool {
   QLabel *info_ = nullptr, *diag_ = nullptr, *ptInfo_ = nullptr;
   class QListWidget* list_ = nullptr;
   QPushButton *cutSelBtn_ = nullptr, *newBtn_ = nullptr;
+  Segmented* typeSeg_ = nullptr;
+  QWidget* slitBox_ = nullptr;
+  NumField *gap_ = nullptr, *marginA_ = nullptr, *marginB_ = nullptr, *relief_ = nullptr;
+  Toggle *roundT_ = nullptr, *joinT_ = nullptr;
+  QPushButton *fitBtn_ = nullptr, *normalBtn_ = nullptr;
+  std::vector<QWidget*> cutOnly_;
   Segmented *modeSeg_ = nullptr, *pathSeg_ = nullptr, *depthSeg_ = nullptr, *capSeg_ = nullptr, *keepSeg_ = nullptr, *dirSeg_ = nullptr;
   SliderField *bulge_ = nullptr, *smooth_ = nullptr;
   NumField *depth_ = nullptr, *offset_ = nullptr, *kerf_ = nullptr;
@@ -329,6 +339,10 @@ class ContourTool : public Tool {
   Snap snapshot() const;
   void refreshList();
   void applyJobs(bool onlySel);
+  bool isApplied() const;       // a peça mostra a fenda aplicada (ainda editável)
+  void tryRestoreStash();
+  void fitActive();             // reduzir a fenda até a peça ficar unida
+  void setSlit(bool on);
   void reattach(std::vector<CState> left);
 };
 

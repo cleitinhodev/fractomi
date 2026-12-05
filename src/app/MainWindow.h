@@ -25,6 +25,18 @@ class Segmented;
 class HelpWindow;
 namespace neon { class Halo; class Progress; }
 
+// barra de dicas da barra de status (largura mínima 0)
+class HintsBar : public QWidget {
+ public:
+  using QWidget::QWidget;
+  void fit();
+  QSize sizeHint() const override;
+  QSize minimumSizeHint() const override;
+
+ protected:
+  void resizeEvent(QResizeEvent* e) override;
+};
+
 class MainWindow : public QMainWindow {
   Q_OBJECT
  public:
@@ -113,6 +125,7 @@ class MainWindow : public QMainWindow {
   void applyTreeLayout();               // lê a árvore (depois de arrastar) e aplica no documento
   int groupSelection();                 // cria pasta com a seleção (Ctrl+G); devolve o id
   QScrollArea* panelScroll() const { return panelScroll_; }
+  void resetPanelWidth(int which);  // 0 = esquerda, 2 = direita
   void resetPanelScroll();
   neon::Halo* toolHighlight() const { return toolHalo_; }
 
@@ -145,6 +158,8 @@ class MainWindow : public QMainWindow {
   QScrollArea* panelScroll_ = nullptr;
   QWidget* hintsBox_;
   QHBoxLayout* hintsLay_;
+  class QSplitter* mainSplit_ = nullptr;  // esquerda | vista | direita (bordas arrastáveis)
+  QWidget *leftBar_ = nullptr, *rightBar_ = nullptr;
   QLabel *statusMsg_, *statusStats_;
   neon::Progress* progress_;
   neon::Halo *toolHalo_ = nullptr, *hoverHalo_ = nullptr;
