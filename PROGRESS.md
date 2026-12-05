@@ -105,3 +105,9 @@ Regras: trabalhar só neste branch; não mexer em main, v1.1.0, v1.2.0, tags/rel
 - [x] Pacote Fractomi-1.3.0-Windows-x64.zip + SHA256SUMS.txt; capturas em fractomi-entrega/v1.3.0/capturas
 - Limites: "folga" só vale em Atravessar/Profundidade; direção da vista é capturada ao fechar (botão "Usar vista atual");
   tampa abaulada muito forte pode encostar na peça (aviso no diagnóstico).
+
+## v1.4.0 — vários contornos (branch v1.4.0)
+- [x] núcleo: `loopcut::computeMany` (contornos em sequência, cada um na parte onde estão seus pontos; manter por contorno; avisos de sobreposição; erro claro se a parte foi descartada) + 13 testes
+- [ ] ContourTool: lista de contornos, seleção, novo contorno, isolamento, ajustes por contorno
+- [ ] prévia colorida + rótulos, recortar todos/só o selecionado, salvar/abrir v2
+- [ ] autotestes GUI (inclui isolamento), ajuda, README, LEIA-ME, versão 1.4.0, release

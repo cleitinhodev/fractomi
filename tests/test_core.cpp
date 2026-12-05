@@ -287,6 +287,87 @@ int main() {
     for (auto& q : path.pts) { vec3 sp; ctx.closest(q, 5, &sp); maxd = std::max(maxd, glm::distance(sp, q)); }
     CHECK(path.ok && maxd < 1e-3f, "caminho na superfície (desvio %.5f)", maxd);
   }
+  std::printf("== v1.4: vários contornos (recorte em sequência)\n");
+  {
+    auto dp = share(doll);
+    Bvh bvh;
+    bvh.build(dp);
+    loopcut::Context ctx(dp);
+    vec3 c(22, 0, 82);
+    vec3 axis = vec3(glm::rotate(mat4(1), glm::radians(145.0f), vec3(0, 1, 0)) * glm::vec4(0, 0, 1, 0));
+    vec3 u = glm::normalize(glm::cross(axis, vec3(0, 1, 0))), v = glm::cross(axis, u);
+    std::vector<loopcut::Ctrl> armR, chest, chest2;
+    for (int i = 0; i < 12; ++i) {
+      float a = i / 12.0f * 6.2831853f;
+      vec3 dir = u * std::cos(a) + v * std::sin(a);
+      Hit h;
+      if (bvh.raycast(c + axis * 8.0f + dir * 9.0f, -dir, h, 9.0f)) armR.push_back({h.p, h.tri});
+    }
+    auto armL = loopcut::mirrored(ctx, armR, 0, 0.0f);
+    for (int i = 0; i < 12; ++i) {
+      float a = i / 12.0f * 6.2831853f, r = i % 2 ? 3.0f : 8.0f;
+      Hit h;
+      if (bvh.raycast(vec3(r * std::cos(a), -60, 66 + r * std::sin(a)), vec3(0, 1, 0), h)) chest.push_back({h.p, h.tri});
+    }
+    for (int i = 0; i < 10; ++i) {  // laço que sobrepõe a estrela
+      float a = i / 10.0f * 6.2831853f;
+      Hit h;
+      if (bvh.raycast(vec3(5 + 6 * std::cos(a), -60, 66 + 6 * std::sin(a)), vec3(0, 1, 0), h)) chest2.push_back({h.p, h.tri});
+    }
+    CHECK(armR.size() == 12 && armL.size() == 12 && chest.size() == 12 && chest2.size() == 10, "pontos dos 3 contornos");
+    loopcut::Params pA, pB, pC;
+    pB.cap = loopcut::Cap::Dome; pB.bulge = 0.3f;                     // braço esquerdo abaulado
+    pC.mode = loopcut::Mode::Depth; pC.depth = 4; pC.dir = vec3(0, -1, 0);  // rebaixo em estrela no peito
+    std::vector<loopcut::Job> jobs = {{armR, pA, 0}, {armL, pB, 1}, {chest, pC, 2}};
+    double t0 = now();
+    auto m = loopcut::computeMany(ctx, jobs);
+    std::printf("  3 contornos em %.0f ms\n", (now() - t0) * 1000);
+    CHECK(m.ok, "3 contornos cortam: %s", m.error.c_str());
+    CHECK(m.parts.size() == 4, "resto + 3 recortes (%zu peças)", m.parts.size());
+    double vs = 0;
+    bool allSolidP = true;
+    for (auto& pt : m.parts) { vs += pt.mesh.volume(); allSolidP &= check(pt.mesh).watertight; }
+    CHECK(allSolidP, "todas as peças fechadas");
+    CHECK(std::abs(vs - dvol) < dvol * 4e-3, "volume conservado %.1f vs %.1f", vs, dvol);
+    CHECK(m.parts.size() == 4 && m.parts[0].from == -1 && m.parts[1].from == 0 && m.parts[2].from == 1 && m.parts[3].from == 2, "ordem: resto, recortes 1-2-3");
+    bool noOverlap = true;
+    for (auto& o : m.overlap) noOverlap &= o.empty();
+    CHECK(noOverlap, "contornos separados não acusam sobreposição");
+    // só o selecionado (estrela)
+    auto one = loopcut::computeMany(ctx, {jobs[2]});
+    CHECK(one.ok && one.parts.size() == 2, "recortar só o selecionado: 2 peças");
+    // um contorno só = igual ao corte simples
+    auto single = loopcut::compute(ctx, armR, pA);
+    auto many1 = loopcut::computeMany(ctx, {jobs[0]});
+    CHECK(single.ok && many1.ok && many1.parts.size() == 2 && std::abs(many1.parts[1].mesh.volume() - single.piece.volume()) < 1e-3 &&
+              std::abs(many1.parts[0].mesh.volume() - single.rest.volume()) < 1e-3, "um contorno: idêntico ao corte simples");
+    // sobreposição: avisa e processa em sequência
+    loopcut::Params pS;
+    auto ov = loopcut::computeMany(ctx, {{chest, pS, 0}, {chest2, pS, 1}});
+    std::printf("  sobreposição: ok=%d %s | avisos %zu\n", ov.ok, ov.error.c_str(), ov.overlap.size() > 1 ? ov.overlap[1].size() : 0);
+    CHECK(ov.overlap.size() == 2 && !ov.overlap[1].empty(), "sobreposição detectada no contorno 2");
+    if (ov.ok) {
+      double v2 = 0;
+      bool s2 = true;
+      for (auto& pt : ov.parts) { v2 += pt.mesh.volume(); s2 &= check(pt.mesh).watertight; }
+      CHECK(s2 && std::abs(v2 - dvol) < dvol * 4e-3, "sobrepostos em sequência: peças fechadas, volume conservado");
+    } else CHECK(!ov.per[1].hint.empty() || !ov.per[0].hint.empty(), "sobreposição que falha explica o motivo");
+    // manter só o resto no 1º: o 2º continua cortando o resto
+    loopcut::Params pk; pk.keep = loopcut::Keep::Outside;
+    auto kk = loopcut::computeMany(ctx, {{armR, pk, 0}, {chest, pC, 1}});
+    CHECK(kk.ok && kk.parts.size() == 2, "manter só o resto no contorno 1 → resto + recorte 2 (%zu)", kk.parts.size());
+    // contorno sobre parte descartada: erro claro
+    loopcut::Params pi; pi.keep = loopcut::Keep::Outside;
+    std::vector<loopcut::Ctrl> armR2;
+    for (int i = 0; i < 10; ++i) {
+      float a = i / 10.0f * 6.2831853f;
+      vec3 dir = u * std::cos(a) + v * std::sin(a);
+      Hit h;
+      if (bvh.raycast(c + axis * 16.0f + dir * 9.0f, -dir, h, 9.0f)) armR2.push_back({h.p, h.tri});
+    }
+    auto dd = loopcut::computeMany(ctx, {{armR, pi, 0}, {armR2, pA, 1}});
+    CHECK(!dd.ok && !dd.per[1].ok && !dd.per[1].hint.empty(), "contorno em parte descartada: motivo + dica (%s)", dd.per.size() > 1 ? dd.per[1].error.c_str() : "");
+  }
   std::printf("== pincel (região pintada)\n");
   {
     Mesh m = refineUniform(prims::box(vec3(40)), 3.0f);

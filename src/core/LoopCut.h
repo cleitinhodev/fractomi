@@ -89,6 +89,26 @@ struct Result {
 /// Calcula exatamente o que "Recortar" vai aplicar
 Result compute(const Context& ctx, const std::vector<Ctrl>& c, const Params& p);
 
+/// Vários contornos na mesma peça, recortados em sequência (cada um na parte onde está)
+struct Job {
+  std::vector<Ctrl> ctrl;
+  Params params;
+  int id = 0;                   // índice do contorno na interface
+};
+struct Part {
+  Mesh mesh;
+  int from = -1;                // -1 = resto da peça original; k = recorte do job k
+};
+struct ManyResult {
+  bool ok = false;              // todos os jobs cortaram
+  std::vector<Part> parts;      // peças finais (resto(s) primeiro, depois recortes na ordem dos jobs)
+  std::vector<Result> per;      // resultado de cada job (mesma ordem de jobs)
+  std::vector<std::vector<std::string>> overlap;  // avisos de sobreposição por job
+  std::string error;            // primeiro erro ("Contorno N: …")
+};
+/// ctx = contexto da peça original (reaproveitado no 1º job e em jobs que não tocam partes já cortadas)
+ManyResult computeMany(const Context& ctx, const std::vector<Job>& jobs, const std::vector<std::string>& names = {});
+
 /// Tampa compartilhada: triangula o contorno e aplica a forma (plana, abaulada com bojo, seguindo os pontos)
 CapMesh makeCap(const std::vector<vec3>& loop, const vec3& pieceDir, Cap cap, float bulge);
 /// Sugestão em português para uma mensagem de erro de corte

@@ -997,4 +997,120 @@ std::vector<Ctrl> mirrored(const Context& ctx, const std::vector<Ctrl>& c, int a
   }
   return out;
 }
+
+// =====================================================================  vários contornos
+namespace {
+float segDist(const std::vector<vec3>& A, const std::vector<vec3>& B) {
+  float best = 1e30f;
+  for (size_t i = 0; i + 1 < A.size(); ++i)
+    for (size_t j = 0; j + 1 < B.size(); ++j) best = std::min(best, segSeg(A[i], A[i + 1], B[j], B[j + 1]));
+  return best;
+}
+}  // namespace
+
+ManyResult computeMany(const Context& ctx, const std::vector<Job>& jobs, const std::vector<std::string>& names) {
+  ManyResult R;
+  R.per.resize(jobs.size());
+  R.overlap.resize(jobs.size());
+  auto nameOf = [&](size_t k) {
+    int id = jobs[k].id;
+    if (id >= 0 && size_t(id) < names.size()) return names[size_t(id)];
+    return "Contorno " + std::to_string(id + 1);
+  };
+  struct Work {
+    MeshPtr mesh;
+    std::shared_ptr<Context> cx;  // contexto (criado sob demanda)
+    int from;
+    bool original;                // ainda é a malha original (mesmo contexto do chamador)
+  };
+  std::vector<Work> W;
+  W.push_back({ctx.meshPtr(), nullptr, -1, true});
+  std::vector<std::vector<vec3>> paths(jobs.size());
+  float diag = ctx.mesh().bbox().diag();
+  bool allOk = true;
+  for (size_t k = 0; k < jobs.size(); ++k) {
+    const Job& J = jobs[k];
+    // em qual parte estão os pontos? (a maioria decide)
+    std::vector<int> votes(W.size(), 0);
+    float tol = std::max(diag * 0.004f, ctx.avgEdge() * 0.5f);
+    for (auto& q : J.ctrl) {
+      int bestW = -1;
+      float bd = tol;
+      for (size_t w = 0; w < W.size(); ++w) {
+        vec3 sp;
+        const Context* c = W[w].original ? &ctx : nullptr;
+        if (!c) {
+          if (!W[w].cx) W[w].cx = std::make_shared<Context>(W[w].mesh);
+          c = W[w].cx.get();
+        }
+        if (c->closest(q.p, bd, &sp) >= 0) {
+          float d = glm::distance(sp, q.p);
+          if (d < bd) { bd = d; bestW = int(w); }
+        }
+      }
+      if (bestW >= 0) votes[size_t(bestW)]++;
+    }
+    int target = int(std::max_element(votes.begin(), votes.end()) - votes.begin());
+    int onTarget = votes.empty() ? 0 : votes[size_t(target)];
+    if (onTarget == 0) {
+      R.per[k].error = "o contorno não está sobre a peça (a parte foi descartada por outro contorno?)";
+      R.per[k].hint = "Mova os pontos para a peça, oculte este contorno ou mude “O que manter” do outro contorno.";
+      allOk = false;
+      if (R.error.empty()) R.error = nameOf(k) + ": " + R.per[k].error;
+      continue;
+    }
+    if (onTarget < int(J.ctrl.size())) {
+      int other = -1;
+      for (size_t w = 0; w < W.size(); ++w)
+        if (int(w) != target && votes[w] > 0) other = int(w);
+      std::string who = other >= 0 && W[size_t(other)].from >= 0 ? nameOf(size_t(W[size_t(other)].from)) : std::string("outro contorno");
+      R.overlap[k].push_back("pontos sobre a parte já recortada por " + who + " — recortado na parte com mais pontos");
+    }
+    Work& T = W[size_t(target)];
+    const Context* cx = &ctx;
+    std::vector<Ctrl> ctrl = J.ctrl;
+    if (!T.original) {
+      if (!T.cx) T.cx = std::make_shared<Context>(T.mesh);
+      cx = T.cx.get();
+      for (auto& q : ctrl) {  // recoloca os pontos sobre a parte atual
+        vec3 sp;
+        int t = cx->closest(q.p, tol * 4, &sp);
+        if (t < 0) t = cx->closest(q.p, diag, &sp);
+        if (t >= 0) { q.p = sp; q.tri = t; }
+      }
+    }
+    Result r = compute(*cx, ctrl, J.params);
+    if (r.path.ok) paths[k] = r.path.pts;
+    // sobreposição com contornos anteriores (caminhos que se cruzam ou encostam)
+    float near = std::max(ctx.avgEdge() * 0.75f, diag * 0.002f);
+    for (size_t j = 0; j < k; ++j) {
+      if (paths[j].size() < 2 || paths[k].size() < 2) continue;
+      if (segDist(paths[j], paths[k]) < near)
+        R.overlap[k].push_back("cruza ou encosta em " + nameOf(j) + " — os dois são recortados em sequência");
+    }
+    if (!r.ok) {
+      allOk = false;
+      if (R.error.empty()) R.error = nameOf(k) + ": " + r.error;
+      R.per[k] = std::move(r);
+      continue;
+    }
+    Keep keep = J.params.keep;
+    Work piece{share(r.piece), nullptr, int(k), false};
+    Work rest{share(r.rest), nullptr, T.from, false};
+    size_t ti = size_t(target);
+    W.erase(W.begin() + long(ti));
+    if (keep != Keep::Inside) W.insert(W.begin() + long(ti), rest);
+    if (keep != Keep::Outside) W.push_back(piece);
+    R.per[k] = std::move(r);
+  }
+  // restos primeiro, depois recortes (na ordem)
+  for (auto& w : W)
+    if (w.from < 0) R.parts.push_back({*w.mesh, -1});
+  for (size_t k = 0; k < jobs.size(); ++k)
+    for (auto& w : W)
+      if (w.from == int(k)) R.parts.push_back({*w.mesh, int(k)});
+  R.ok = allOk && !jobs.empty();
+  if (jobs.empty()) R.error = "nenhum contorno pronto";
+  return R;
+}
 }  // namespace r3d::loopcut
