@@ -131,4 +131,5 @@ Regras: trabalhar só neste branch; não mexer em main, v1.1.0, v1.2.0, tags/rel
 - [x] barra da esquerda encolhível (só ícones, 58 px), estado salvo (ui/leftCollapsed), destaque animado acompanha
 - [x] testes: núcleo 346 ok; interface 185 ok (seção 17: 25 verificações); regressão comprovada (com o código da 1.5: 4 falhas)
 - [x] ajuda (seção nova "Prévia sob demanda e sessão do contorno", 31 seções, barra encolhível, fenda só na sessão), README, LEIA-ME, versão 1.6.0
-- [ ] Windows/wine, pacote, release
+- [x] Windows/wine (núcleo 346 ok, interface 185 ok, abre), pacote + SHA256SUMS, pré-lançamento v1.6.0
+- CPU parada medida com o tempo de CPU do processo (GetProcessTimes no Windows — clock() lá conta tempo de relógio)

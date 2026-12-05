@@ -33,6 +33,11 @@
 #include <QTreeWidget>
 #include <QKeyEvent>
 #include <QListWidget>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <time.h>
+#endif
 #include <ctime>
 #include <QThreadPool>
 #include <QMessageBox>
@@ -2096,11 +2101,23 @@ bool MainWindow::autotest(const QString& dir) {
       int cc = t->previewComputes();
       pump(300);
       int f0 = vp_->paintCount_;
-      std::clock_t c0 = std::clock();
+      auto cpuNow = [] {  // tempo de CPU do processo (no Windows, clock() conta o tempo de relógio)
+#ifdef _WIN32
+        FILETIME a, b, k, u;
+        GetProcessTimes(GetCurrentProcess(), &a, &b, &k, &u);
+        auto ft = [](const FILETIME& f) { return ((unsigned long long)f.dwHighDateTime << 32 | f.dwLowDateTime) / 1e7; };
+        return ft(k) + ft(u);
+#else
+        timespec ts;
+        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts);
+        return ts.tv_sec + ts.tv_nsec / 1e9;
+#endif
+      };
+      double c0 = cpuNow();
       QElapsedTimer w;
       w.start();
       while (w.elapsed() < 2000) pump(50);
-      double cpu = double(std::clock() - c0) / CLOCKS_PER_SEC, wall = w.elapsed() / 1000.0;
+      double cpu = cpuNow() - c0, wall = w.elapsed() / 1000.0;
       bool timers = t->debounce_ && t->debounce_->isActive();
       int frames = vp_->paintCount_ - f0;
       L.check(t->previewComputes() == cc && !t->computing_ && !timers && QThreadPool::globalInstance()->activeThreadCount() == 0 && frames <= 2 && cpu / wall < 0.6,
