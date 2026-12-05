@@ -111,4 +111,6 @@ Regras: trabalhar só neste branch; não mexer em main, v1.1.0, v1.2.0, tags/rel
 - [x] ContourTool: lista de contornos, seleção, novo contorno, isolamento, ajustes por contorno
 - [x] prévia colorida + rótulos, recortar todos/só o selecionado, salvar/abrir v2 (autotestes antigos: 0 falhas)
 - [x] autotestes GUI (138 ok, inclui isolamento), ajuda "Vários contornos" (29 seções), README, LEIA-ME, versão 1.4.0
-- [ ] wine, zip, pre-release
+- [x] testes finais: Linux núcleo 329 ok / GUI 138 ok; wine núcleo 329 ok / GUI 138 ok / abre (rc 124); 0 falhas
+- [x] zip Fractomi-1.4.0-Windows-x64.zip + SHA256SUMS; capturas em fractomi-entrega/v1.4.0/capturas
+- [x] pre-release v1.4.0 (branch v1.4.0)
