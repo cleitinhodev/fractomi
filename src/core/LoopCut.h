@@ -102,6 +102,7 @@ struct Part {
 struct ManyResult {
   bool ok = false;              // todos os jobs cortaram
   std::vector<Part> parts;      // peças finais (resto(s) primeiro, depois recortes na ordem dos jobs)
+  std::vector<Part> dropped;    // partes descartadas por "O que manter" (a prévia ainda mostra)
   std::vector<Result> per;      // resultado de cada job (mesma ordem de jobs)
   std::vector<std::vector<std::string>> overlap;  // avisos de sobreposição por job
   std::string error;            // primeiro erro ("Contorno N: …")

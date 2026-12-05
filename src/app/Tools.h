@@ -207,7 +207,8 @@ class ContourTool : public Tool {
   const GpuMesh* overrideGpu(int partIndex) override;
   bool localUndo(bool redo) override;
   QWidget* bottomBar() override;
-  void apply();
+  void apply();           // recorta todos os contornos prontos (um único passo de desfazer)
+  void applySelected();   // recorta só o contorno selecionado
   void clear();
   void closeLoop();
   void finishLine();  // linha aberta terminada: prévia como faca (atravessar)
@@ -216,6 +217,16 @@ class ContourTool : public Tool {
   void mirror(int axis);
   void toggleCorner(int i);
   void flip();
+  // vários contornos (v1.4)
+  void newContour();                  // começa outro contorno sem perder os já marcados
+  void selectContour(int k);
+  void removeActive();                // exclui o contorno selecionado
+  void duplicateActive(bool mirrorX);
+  void applyToAll();                  // copia os ajustes do selecionado para todos
+  void setContourVisible(int k, bool v);
+  void renameContour(int k, const QString& name);
+  int contourCount() const { return int(cs_.size()); }
+  int current() const { return cur_; }
 
  protected:
   QWidget* createPanel() override;
@@ -227,7 +238,26 @@ class ContourTool : public Tool {
     bool corner = false, custom = false;
     r3d::vec3 hin{0}, hout{0};
   };
-  struct Snap { std::vector<Pt> pts; bool closed, line; };
+  struct CState {  // um contorno guardado (o selecionado vive nos membros abaixo)
+    std::vector<Pt> pts;
+    bool closed = false, line = false;
+    r3d::loopcut::Params prm;
+    int dirMode = 0;
+    r3d::vec3 dirVec{0, 1, 0};
+    QString name;
+    bool visible = true;
+    int color = 0, uid = 0;
+    std::vector<std::vector<r3d::vec3>> segs;
+  };
+  struct Snap { std::vector<CState> cs; int cur; };
+  std::vector<CState> cs_{1};
+  int cur_ = 0, nextUid_ = 1, nextNum_ = 2, nextColor_ = 1;
+  std::shared_ptr<r3d::loopcut::ManyResult> many_;
+  std::vector<int> manyUids_, reqUids_;  // uid de cada job da prévia / do último pedido
+  std::vector<std::unique_ptr<GpuMesh>> pieceGpus_;
+  std::vector<QColor> pieceCol_;
+  std::vector<r3d::vec3> pieceOff_;
+  int pieceN_ = 0;
   std::vector<Pt> pts_;
   bool closed_ = false, lasso_ = false, drawing_ = false, lineDone_ = false;
   int partId_ = -1, dragPt_ = -1, hoverPt_ = -1, hoverSeg_ = -1, selPt_ = -1;
@@ -257,6 +287,8 @@ class ContourTool : public Tool {
   QWidget* bar_ = nullptr;
   QPushButton *closeBtn_ = nullptr, *cutBtn_ = nullptr, *lineBtn_ = nullptr, *cutBtn2_ = nullptr;
   QLabel *info_ = nullptr, *diag_ = nullptr, *ptInfo_ = nullptr;
+  class QListWidget* list_ = nullptr;
+  QPushButton *cutSelBtn_ = nullptr, *newBtn_ = nullptr;
   Segmented *modeSeg_ = nullptr, *pathSeg_ = nullptr, *depthSeg_ = nullptr, *capSeg_ = nullptr, *keepSeg_ = nullptr, *dirSeg_ = nullptr;
   SliderField *bulge_ = nullptr, *smooth_ = nullptr;
   NumField *depth_ = nullptr, *offset_ = nullptr, *kerf_ = nullptr;
@@ -279,6 +311,23 @@ class ContourTool : public Tool {
   void syncPanel();
   void insertAt(int seg, const Pt& p);
   void removePoint(int i);
+  // vários contornos
+  QString nameOf(int k) const;
+  QColor colorOf(int k) const;
+  std::vector<CState> states() const;  // todos, com o selecionado atualizado
+  void storeActive();
+  void loadActive(int k);              // troca o contorno selecionado (sem guardar o atual)
+  static bool ready(const CState& s);
+  bool anyPts() const;
+  int contourAt(const QPointF& p) const;  // outro contorno sob o mouse (só com o atual pronto)
+  std::vector<std::vector<r3d::vec3>> segsFor(const CState& s);
+  static std::vector<r3d::loopcut::Ctrl> ctrlsOf(const std::vector<Pt>& pts);
+  static r3d::loopcut::Params paramsOf(const CState& s);
+  std::shared_ptr<r3d::loopcut::Result> activePrev() const;
+  Snap snapshot() const;
+  void refreshList();
+  void applyJobs(bool onlySel);
+  void reattach(std::vector<CState> left);
 };
 
 // ---------------------------------------------------------------- Pincel de recorte

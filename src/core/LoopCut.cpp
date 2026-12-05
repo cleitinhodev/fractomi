@@ -1100,7 +1100,9 @@ ManyResult computeMany(const Context& ctx, const std::vector<Job>& jobs, const s
     size_t ti = size_t(target);
     W.erase(W.begin() + long(ti));
     if (keep != Keep::Inside) W.insert(W.begin() + long(ti), rest);
+    else R.dropped.push_back({*rest.mesh, rest.from});
     if (keep != Keep::Outside) W.push_back(piece);
+    else R.dropped.push_back({*piece.mesh, piece.from});
     R.per[k] = std::move(r);
   }
   // restos primeiro, depois recortes (na ordem)

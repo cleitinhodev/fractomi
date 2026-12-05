@@ -9,6 +9,9 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeyEvent>
+#include <QListWidget>
+#include <QPainter>
+#include <QPixmap>
 #include <QMouseEvent>
 #include <QPointer>
 #include <QTimer>
@@ -26,6 +29,15 @@ QWidget* makePanelRoot(QVBoxLayout*& lay);
 
 namespace {
 const QColor kPiece("#ff9a3c"), kCutter("#5bd1ff"), kBad("#ff5d6c"), kHandle("#c792ff");
+// cores dos contornos (o 1º continua laranja, como antes)
+const QColor kPalette[] = {QColor("#ff9a3c"), QColor("#5fe08a"), QColor("#c792ff"), QColor("#ffd84a"), QColor("#ff6fb1"), QColor("#4ac8c8"),
+                           QColor("#b5e550"), QColor("#ff7a5c")};
+void appendMesh(Mesh& d, const Mesh& m) {
+  uint32_t o = uint32_t(d.V.size());
+  d.V.insert(d.V.end(), m.V.begin(), m.V.end());
+  d.F.reserve(d.F.size() + m.F.size());
+  for (uint32_t f : m.F) d.F.push_back(f + o);
+}
 }
 
 ContourTool::~ContourTool() = default;
@@ -39,8 +51,9 @@ QString ContourTool::onboarding() const {
 }
 QList<MouseHint> ContourTool::hints() const {
   if (previewActive())
-    return {{"LMB", "Arrastar ponto/alça · clicar no traço insere"}, {"RMB", "Apagar ponto"}, {"Enter", "Recortar"}, {"Esc", "Descartar"},
-            {"C", "Canto/suave (sobre o ponto)"}, {"I", "Inverter lado"}, {"Ctrl+Z", "Desfazer edição"}};
+    return {{"LMB", "Arrastar ponto/alça · clicar no traço insere · clicar na peça: novo contorno"}, {"RMB", "Apagar ponto"},
+            {"Enter", cs_.size() > 1 ? "Recortar todos" : "Recortar"}, {"Esc", cs_.size() > 1 ? "Excluir contorno" : "Descartar"},
+            {"Shift+N", "Novo contorno"}, {"C", "Canto/suave (sobre o ponto)"}, {"I", "Inverter lado"}, {"Ctrl+Z", "Desfazer edição"}};
   if (lasso_) return {{"LMB", "Desenhar laço (segure)"}, {"RMB", "Apagar ponto (clique)"}, {"Enter", "Fechar"}, {"Esc", "Limpar"}};
   return {{"LMB", "Adicionar / arrastar ponto"}, {"RMB", "Apagar ponto"}, {"Enter", "Fechar laço"}, {"Shift+Enter", "Terminar linha"},
           {"Backspace", "Desfazer ponto"}};
@@ -59,6 +72,14 @@ void ContourTool::deactivate() {
 }
 
 void ContourTool::clear() {
+  cs_.assign(1, CState{});
+  cs_[0].uid = nextUid_++;
+  cur_ = 0;
+  nextNum_ = 2;
+  nextColor_ = 1;
+  many_.reset();
+  manyUids_.clear();
+  reqUids_.clear();
   pts_.clear();
   segs_.clear();
   segOk_.clear();
@@ -76,6 +97,7 @@ void ContourTool::clear() {
   gpuHas_ = false;
   gpuDirty_ = false;
   if (debounce_) debounce_->stop();
+  refreshList();
   updateUi();
   refresh();
 }
@@ -96,7 +118,7 @@ bool ContourTool::hitPart(const QPointF& p, Pt& out, bool) {
   PickHit h = vp()->pickAt(p);
   if (!h.ok()) return false;
   const Part* part = doc()->part(h.part);
-  if (partId_ < 0 || pts_.empty()) {
+  if (partId_ < 0 || !anyPts()) {
     if (part->id != partId_ || part->mesh != mesh_) {
       partId_ = part->id;
       mesh_ = part->mesh;
@@ -106,7 +128,7 @@ bool ContourTool::hitPart(const QPointF& p, Pt& out, bool) {
     ensureCtx();
     doc()->select(h.part);
   } else if (part->id != partId_) {
-    status("Todos os pontos precisam estar na mesma peça");
+    status(cs_.size() > 1 ? "Todos os contornos precisam estar na mesma peça" : "Todos os pontos precisam estar na mesma peça");
     return false;
   }
   out = Pt{h.hit.p, int(h.hit.tri)};
@@ -258,9 +280,289 @@ int ContourTool::segmentAt(const QPointF& p, vec3* where) const {
   return best;
 }
 
+// ------------------------------------------------------------------ vários contornos (v1.4)
+QString ContourTool::nameOf(int k) const {
+  if (k < 0 || k >= int(cs_.size())) return {};
+  return cs_[k].name.isEmpty() ? QString("Contorno %1").arg(k + 1) : cs_[k].name;
+}
+QColor ContourTool::colorOf(int k) const {
+  if (k < 0 || k >= int(cs_.size())) return kPiece;
+  return kPalette[size_t(cs_[k].color) % (sizeof(kPalette) / sizeof(kPalette[0]))];
+}
+bool ContourTool::ready(const CState& s) { return (s.closed && s.pts.size() >= 3) || (s.line && s.pts.size() >= 2); }
+bool ContourTool::anyPts() const {
+  if (!pts_.empty()) return true;
+  for (int k = 0; k < int(cs_.size()); ++k)
+    if (k != cur_ && !cs_[k].pts.empty()) return true;
+  return false;
+}
+std::vector<lc::Ctrl> ContourTool::ctrlsOf(const std::vector<Pt>& pts) {
+  std::vector<lc::Ctrl> c;
+  c.reserve(pts.size());
+  for (auto& q : pts) c.push_back({q.p, q.tri, q.corner, q.custom, q.hin, q.hout});
+  return c;
+}
+lc::Params ContourTool::paramsOf(const CState& s) {
+  lc::Params P = s.prm;
+  P.closed = s.closed;
+  P.dir = s.dirMode == 0 ? s.dirVec : vec3(0);
+  return P;
+}
+std::vector<ContourTool::CState> ContourTool::states() const {
+  std::vector<CState> S = cs_;
+  CState& a = S[size_t(cur_)];
+  a.pts = pts_;
+  a.closed = closed_;
+  a.line = lineDone_;
+  a.prm = prm_;
+  a.dirMode = dirMode_;
+  a.dirVec = dirVec_;
+  a.segs = segs_;
+  return S;
+}
+void ContourTool::storeActive() { cs_ = states(); }
+ContourTool::Snap ContourTool::snapshot() const {
+  Snap s{states(), cur_};
+  for (auto& c : s.cs) c.segs.clear();  // o traço é refeito ao voltar
+  return s;
+}
+std::vector<std::vector<vec3>> ContourTool::segsFor(const CState& st) {
+  std::vector<std::vector<vec3>> out;
+  if (st.pts.size() < 2 || !mesh_) return out;
+  ensureCtx();
+  std::vector<vec3> line;
+  if (st.prm.path != lc::Path::Straight) {
+    auto pr = lc::buildPath(*ctx_, ctrlsOf(st.pts), paramsOf(st));
+    line = pr.pts;
+  }
+  if (line.size() < 2) for (auto& q : st.pts) line.push_back(q.p);
+  if (st.closed && !line.empty()) line.push_back(line.front());
+  out.push_back(std::move(line));
+  return out;
+}
+std::shared_ptr<lc::Result> ContourTool::activePrev() const {
+  if (!many_) return nullptr;
+  int uid = cs_[size_t(cur_)].uid;
+  for (size_t j = 0; j < manyUids_.size() && j < many_->per.size(); ++j)
+    if (manyUids_[j] == uid) return std::shared_ptr<lc::Result>(many_, &many_->per[j]);
+  return nullptr;
+}
+void ContourTool::loadActive(int k) {
+  if (k < 0 || k >= int(cs_.size())) return;
+  cur_ = k;
+  const CState& a = cs_[size_t(k)];
+  pts_ = a.pts;
+  closed_ = a.closed;
+  lineDone_ = a.line;
+  prm_ = a.prm;
+  dirMode_ = a.dirMode;
+  dirVec_ = a.dirVec;
+  hoverPt_ = hoverSeg_ = hoverHandle_ = dragPt_ = dragHandle_ = selPt_ = lastInserted_ = -1;
+  drawing_ = false;
+  retrace();
+  prev_ = activePrev();
+  if (many_) gpuDirty_ = true;  // a superfície de corte mostrada é a do selecionado
+  syncPanel();
+  refreshList();
+  updateUi();
+  emit hintsChanged();
+  refresh();
+}
+void ContourTool::selectContour(int k) {
+  if (k < 0 || k >= int(cs_.size()) || k == cur_) return;
+  storeActive();
+  loadActive(k);
+  status(QString("%1 selecionado — os ajustes à direita valem só para ele").arg(nameOf(k)));
+}
+int ContourTool::contourAt(const QPointF& p) const {
+  int best = -1;
+  double bd = 9;
+  for (int k = 0; k < int(cs_.size()); ++k) {
+    if (k == cur_ || !cs_[k].visible) continue;
+    for (auto& q : cs_[k].pts) {
+      QPointF s;
+      if (!vp()->project(q.p, s)) continue;
+      double d = std::hypot(s.x() - p.x(), s.y() - p.y());
+      if (d < bd) { bd = d; best = k; }
+    }
+    for (auto& sg : cs_[k].segs)
+      for (size_t i = 0; i + 1 < sg.size(); ++i) {
+        QPointF a, b;
+        if (!vp()->project(sg[i], a) || !vp()->project(sg[i + 1], b)) continue;
+        QPointF ab = b - a, ap = p - a;
+        double l2 = QPointF::dotProduct(ab, ab);
+        double t = l2 > 0 ? std::clamp(QPointF::dotProduct(ap, ab) / l2, 0.0, 1.0) : 0;
+        QPointF q = a + ab * t;
+        double d = std::hypot(q.x() - p.x(), q.y() - p.y());
+        if (d < bd) { bd = d; best = k; }
+      }
+  }
+  return best;
+}
+void ContourTool::newContour() {
+  if (pts_.empty()) { status("O contorno atual ainda está vazio — clique sobre a peça para desenhá-lo"); return; }
+  pushUndo();
+  storeActive();
+  bool wasOpen = !ready(cs_[size_t(cur_)]);
+  CState n;
+  n.prm = prm_;
+  n.prm.flip = false;
+  n.dirMode = dirMode_;
+  n.dirVec = dirVec_;
+  n.name = QString("Contorno %1").arg(nextNum_++);
+  n.color = nextColor_++;
+  n.uid = nextUid_++;
+  cs_.push_back(n);
+  loadActive(int(cs_.size()) - 1);
+  toast(QString("%1: clique (ou desenhe o laço) sobre a peça — os outros contornos ficam guardados%2")
+            .arg(nameOf(cur_))
+            .arg(wasOpen ? "\nAtenção: o contorno anterior ficou aberto e não será recortado" : ""), 1);
+}
+void ContourTool::removeActive() {
+  if (cs_.size() <= 1) { clear(); return; }
+  pushUndo();
+  storeActive();
+  QString nm = nameOf(cur_);
+  cs_.erase(cs_.begin() + cur_);
+  loadActive(std::min(cur_, int(cs_.size()) - 1));
+  schedulePreview();
+  status(nm + " excluído");
+}
+void ContourTool::duplicateActive(bool mirrorX) {
+  if (pts_.empty() || !mesh_) { toast("Nada para duplicar: desenhe um contorno", 2); return; }
+  storeActive();
+  CState n = cs_[size_t(cur_)];
+  if (mirrorX) {
+    ensureCtx();
+    AABB bb = mesh_->bbox();
+    auto m = lc::mirrored(*ctx_, ctrlsOf(n.pts), 0, (bb.lo.x + bb.hi.x) * 0.5f);
+    if (m.size() < 2) { toast("Não foi possível espelhar sobre a peça", 2); return; }
+    n.pts.clear();
+    for (auto& q : m) n.pts.push_back({q.p, q.tri, q.corner, q.custom, q.hin, q.hout});
+  }
+  pushUndo();
+  n.name = nameOf(cur_) + (mirrorX ? " espelhado" : " (cópia)");
+  n.color = nextColor_++;
+  n.uid = nextUid_++;
+  n.visible = true;
+  ++nextNum_;
+  cs_.push_back(n);
+  loadActive(int(cs_.size()) - 1);
+  schedulePreview();
+  toast(mirrorX ? "Contorno espelhado em X como novo contorno ✓ (ex.: o outro braço)" : "Contorno duplicado ✓", 1);
+}
+void ContourTool::applyToAll() {
+  storeActive();
+  for (auto& c : cs_) {
+    c.prm = prm_;
+    c.dirMode = dirMode_;
+    c.dirVec = dirVec_;
+  }
+  for (int k = 0; k < int(cs_.size()); ++k)
+    if (k != cur_) cs_[k].segs = segsFor(cs_[k]);
+  schedulePreview();
+  updateUi();
+  toast(QString("Ajustes de %1 aplicados a todos os %2 contornos ✓").arg(nameOf(cur_)).arg(cs_.size()), 1);
+}
+void ContourTool::setContourVisible(int k, bool v) {
+  if (k < 0 || k >= int(cs_.size()) || cs_[k].visible == v) return;
+  storeActive();
+  cs_[k].visible = v;
+  schedulePreview();
+  refreshList();
+  updateUi();
+  refresh();
+  status(v ? nameOf(k) + " visível (entra no recorte)" : nameOf(k) + " oculto (fica fora do recorte)");
+}
+void ContourTool::renameContour(int k, const QString& name) {
+  if (k < 0 || k >= int(cs_.size())) return;
+  QString n = name.trimmed();
+  if (n.isEmpty() || n == nameOf(k)) { refreshList(); return; }
+  cs_[k].name = n;
+  refreshList();
+  updateUi();
+  refresh();
+}
+void ContourTool::reattach(std::vector<CState> left) {
+  // depois de "recortar só o selecionado": os outros contornos passam para a peça que ficou (resto)
+  const auto& sel = doc()->selection();
+  if (sel.empty() || left.empty()) return;
+  int idx = sel.front();
+  const Part* part = doc()->part(idx);
+  if (!part) return;
+  partId_ = part->id;
+  mesh_ = part->mesh;
+  sc_.reset();
+  ctx_.reset();
+  ensureCtx();
+  float r = mesh_->bbox().diag();
+  std::vector<CState> keep;
+  for (auto& st : left) {
+    std::vector<Pt> np;
+    for (auto q : st.pts) {
+      vec3 sp;
+      int t = ctx_->closest(q.p, r * 0.05f, &sp);
+      if (t < 0) continue;
+      q.p = sp;
+      q.tri = t;
+      np.push_back(q);
+    }
+    if (np.size() < 2) continue;
+    st.pts = np;
+    if (st.pts.size() < 3) st.closed = false;
+    keep.push_back(st);
+  }
+  if (keep.empty()) return;
+  cs_ = keep;
+  for (auto& c : cs_) {
+    nextUid_ = std::max(nextUid_, c.uid + 1);
+    nextColor_ = std::max(nextColor_, c.color + 1);
+  }
+  nextNum_ = int(cs_.size()) + 2;
+  for (auto& c : cs_) c.segs = segsFor(c);
+  doc()->select(idx);
+  loadActive(0);
+  changed();
+}
+void ContourTool::refreshList() {
+  if (!list_) return;
+  QSignalBlocker b(list_);
+  list_->clear();
+  for (int k = 0; k < int(cs_.size()); ++k) {
+    const CState& c = cs_[k];
+    bool rd = k == cur_ ? previewActive() : ready(c);
+    size_t np = k == cur_ ? pts_.size() : c.pts.size();
+    QString st = np == 0 ? "vazio" : rd ? "pronto" : "aberto";
+    int uid = c.uid;
+    for (size_t j = 0; many_ && j < manyUids_.size() && j < many_->per.size(); ++j)
+      if (manyUids_[j] == uid) {
+        if (!many_->per[j].ok) st = "✗ erro";
+        else if (j < many_->overlap.size() && !many_->overlap[j].empty()) st = "⚠ sobreposição";
+        else st = "✓ ok";
+      }
+    QPixmap px(14, 14);
+    px.fill(Qt::transparent);
+    {
+      QPainter pp(&px);
+      pp.setRenderHint(QPainter::Antialiasing);
+      pp.setPen(Qt::NoPen);
+      pp.setBrush(colorOf(k));
+      pp.drawEllipse(QRectF(1, 1, 12, 12));
+    }
+    auto* it = new QListWidgetItem(QIcon(px), nameOf(k));
+    it->setFlags(Qt::ItemIsSelectable | Qt::ItemIsEnabled | Qt::ItemIsEditable | Qt::ItemIsUserCheckable);
+    it->setCheckState(c.visible ? Qt::Checked : Qt::Unchecked);
+    it->setToolTip(QString("%1 · %2 ponto(s) · %3\nMarque/desmarque para mostrar/ocultar · duplo clique renomeia").arg(nameOf(k)).arg(np).arg(st));
+    it->setData(Qt::UserRole, st);
+    list_->addItem(it);
+  }
+  list_->setCurrentRow(cur_);
+  list_->setFixedHeight(std::min(6, std::max(2, int(cs_.size()))) * 26 + 8);
+}
+
 // ------------------------------------------------------------------ edição / sessão
 void ContourTool::pushUndo() {
-  undo_.push_back({pts_, closed_, lineDone_});
+  undo_.push_back(snapshot());
   if (undo_.size() > 200) undo_.erase(undo_.begin());
   redo_.clear();
 }
@@ -270,13 +572,32 @@ bool ContourTool::localUndo(bool redo) {
   auto& from = redo ? redo_ : undo_;
   auto& to = redo ? undo_ : redo_;
   if (from.empty()) return false;
-  to.push_back({pts_, closed_, lineDone_});
+  to.push_back(snapshot());
   Snap s = from.back();
   from.pop_back();
-  pts_ = s.pts;
-  closed_ = s.closed;
-  lineDone_ = s.line;
+  // geometria e lista de contornos voltam; os ajustes de quem ainda existe ficam como estão (igual à 1.3)
+  auto now = states();
+  for (auto& c : s.cs)
+    for (auto& n : now)
+      if (n.uid == c.uid) { c.prm = n.prm; c.dirMode = n.dirMode; c.dirVec = n.dirVec; c.name = n.name; c.visible = n.visible; }
+  cs_ = s.cs;
+  cur_ = std::clamp(s.cur, 0, int(cs_.size()) - 1);
+  for (int k = 0; k < int(cs_.size()); ++k)
+    if (k != cur_) cs_[k].segs = segsFor(cs_[k]);
+  {
+    const CState& a = cs_[cur_];
+    pts_ = a.pts;
+    closed_ = a.closed;
+    lineDone_ = a.line;
+    prm_ = a.prm;
+    dirMode_ = a.dirMode;
+    dirVec_ = a.dirVec;
+  }
+  hoverPt_ = hoverSeg_ = hoverHandle_ = -1;
   dragPt_ = dragHandle_ = -1;
+  syncPanel();
+  refreshList();
+  schedulePreview();
   if (selPt_ >= int(pts_.size())) selPt_ = -1;
   changed();
   emit hintsChanged();
@@ -287,10 +608,19 @@ bool ContourTool::localUndo(bool redo) {
 void ContourTool::changed(bool push) {
   if (push) pushUndo();
   retrace();
-  if (previewActive() && pts_.size() >= (closed_ ? 3u : 2u)) schedulePreview();
-  else {
+  bool act = previewActive() && pts_.size() >= (closed_ ? 3u : 2u);
+  bool others = false;
+  for (int k = 0; k < int(cs_.size()); ++k)
+    if (k != cur_ && cs_[k].visible && ready(cs_[k])) others = true;
+  int uid = cs_[cur_].uid;
+  bool wasIn = std::find(reqUids_.begin(), reqUids_.end(), uid) != reqUids_.end();
+  if (act || wasIn) schedulePreview();  // o contorno aberto (desenhando) não refaz a prévia dos outros
+  else if (!others) {
     ++gen_;
     prev_.reset();
+    many_.reset();
+    manyUids_.clear();
+    reqUids_.clear();
     gpuHas_ = false;
   }
   updateUi();
@@ -310,7 +640,15 @@ void ContourTool::removePoint(int i) {
   if (pts_.size() < 2) lineDone_ = false;
   hoverPt_ = -1;
   if (selPt_ >= int(pts_.size())) selPt_ = -1;
-  if (pts_.empty()) { clear(); return; }
+  if (pts_.empty()) {
+    if (cs_.size() > 1) {  // com vários contornos, só este fica vazio
+      changed();
+      emit hintsChanged();
+      return;
+    }
+    clear();
+    return;
+  }
   changed();
   emit hintsChanged();
 }
@@ -382,24 +720,45 @@ void ContourTool::schedulePreview() {
 }
 
 void ContourTool::startCompute() {
-  if (!previewActive() || !mesh_) return;
+  if (!mesh_) return;
   if (computing_) { pending_ = true; return; }
+  auto S = states();
+  std::vector<lc::Job> jobs;
+  std::vector<int> uids;
+  std::vector<std::string> names;
+  for (int k = 0; k < int(S.size()); ++k) {
+    names.push_back(nameOf(k).toStdString());
+    if (!S[k].visible || !ready(S[k])) continue;
+    jobs.push_back({ctrlsOf(S[k].pts), paramsOf(S[k]), k});
+    uids.push_back(S[k].uid);
+  }
+  reqUids_ = uids;
+  if (jobs.empty()) {
+    many_.reset();
+    manyUids_.clear();
+    prev_.reset();
+    prevGen_ = gen_;
+    gpuHas_ = false;
+    updateUi();
+    refresh();
+    return;
+  }
   ensureCtx();
   computing_ = true;
   pending_ = false;
   auto ctx = ctx_;
-  auto c = ctrls();
-  auto P = params();
   uint64_t g = gen_;
   QPointer<ContourTool> self(this);
   MainWindow* mw = mw_;
-  (void)QtConcurrent::run([ctx, c, P, g, self, mw] {
-    auto r = std::make_shared<lc::Result>(lc::compute(*ctx, c, P));
-    QMetaObject::invokeMethod(mw, [self, r, g] {
+  (void)QtConcurrent::run([ctx, jobs, names, uids, g, self, mw] {
+    auto r = std::make_shared<lc::ManyResult>(lc::computeMany(*ctx, jobs, names));
+    QMetaObject::invokeMethod(mw, [self, r, g, uids] {
       if (!self) return;
       self->computing_ = false;
       if (g == self->gen_) {
-        self->prev_ = r;
+        self->many_ = r;
+        self->manyUids_ = uids;
+        self->prev_ = self->activePrev();
         self->prevGen_ = g;
         self->gpuDirty_ = true;
       }
@@ -407,6 +766,7 @@ void ContourTool::startCompute() {
         self->pending_ = false;
         if (!self->debounce_ || !self->debounce_->isActive()) self->startCompute();
       }
+      self->refreshList();
       self->updateUi();
       self->refresh();
     }, Qt::QueuedConnection);
@@ -416,48 +776,99 @@ void ContourTool::startCompute() {
 
 const GpuMesh* ContourTool::overrideGpu(int i) {
   const Part* p = doc()->part(i);
-  if (!p || p->id != partId_ || !gpuHas_ || !previewActive() || !prev_ || !prev_->ok || !restGpu_.verts) return nullptr;
+  if (!p || p->id != partId_ || !gpuHas_ || !many_ || !restGpu_.verts) return nullptr;
   return &restGpu_;
 }
 
-void ContourTool::apply() {
-  if (!previewActive()) { toast("Feche o contorno (ou termine a linha) antes de recortar", 2); return; }
+void ContourTool::apply() { applyJobs(false); }
+void ContourTool::applySelected() { applyJobs(true); }
+
+void ContourTool::applyJobs(bool onlySel) {
+  storeActive();
+  auto S = states();
+  std::vector<lc::Job> jobs;
+  std::vector<int> uids;
+  std::vector<std::string> names;
+  int skipped = 0;
+  for (int k = 0; k < int(S.size()); ++k) names.push_back(nameOf(k).toStdString());
+  if (onlySel) {
+    if (ready(S[cur_])) { jobs.push_back({ctrlsOf(S[cur_].pts), paramsOf(S[cur_]), cur_}); uids.push_back(S[cur_].uid); }
+  } else {
+    for (int k = 0; k < int(S.size()); ++k) {
+      if (S[k].visible && ready(S[k])) { jobs.push_back({ctrlsOf(S[k].pts), paramsOf(S[k]), k}); uids.push_back(S[k].uid); }
+      else if (!S[k].pts.empty()) ++skipped;
+    }
+  }
+  if (jobs.empty()) {
+    toast(cs_.size() > 1 && !onlySel ? "Nenhum contorno pronto: feche um contorno (ou termine a linha) antes de recortar"
+                                     : "Feche o contorno (ou termine a linha) antes de recortar", 2);
+    return;
+  }
   int i = doc()->indexOf(partId_);
   if (i < 0 || !mesh_) return;
+  // contornos que não entram neste corte continuam na próxima peça
+  std::vector<CState> left;
+  for (auto& st : S)
+    if (std::find(uids.begin(), uids.end(), st.uid) == uids.end() && !st.pts.empty()) left.push_back(st);
   int id = partId_;
-  lc::Keep keep = prm_.keep;
-  auto done = [this, id, keep](lc::Result& r, double secs) {
+  bool multi = cs_.size() > 1;
+  QStringList jn;
+  for (auto& j : jobs) jn << nameOf(j.id);
+  auto done = [this, id, uids, left, multi, skipped, jn](lc::ManyResult& m, double secs) {
     int i = doc()->indexOf(id);
     if (i < 0) return;
-    if (!r.ok) {
-      prev_ = std::make_shared<lc::Result>(r);
+    if (!m.ok) {
+      many_ = std::make_shared<lc::ManyResult>(m);
+      manyUids_ = uids;
+      prev_ = activePrev();
       prevGen_ = gen_;
       gpuHas_ = false;
+      refreshList();
       updateUi();
       refresh();
-      toast("Não foi possível recortar: " + QString::fromStdString(r.error) + (r.hint.empty() ? "" : "\n" + QString::fromStdString(r.hint)), 3);
+      std::string hint;
+      for (auto& r : m.per)
+        if (!r.ok && !r.error.empty()) { hint = r.hint; break; }
+      QString err = QString::fromStdString(m.error);
+      if (!multi && m.per.size() == 1) err = QString::fromStdString(m.per[0].error);
+      toast("Não foi possível recortar: " + err + (hint.empty() ? "" : "\n" + QString::fromStdString(hint)), 3);
       return;
     }
     QString nm = doc()->part(i)->name;
-    bool solid = r.pieceSolid && r.restSolid;
+    bool solid = true;
+    for (auto& r : m.per) solid &= r.pieceSolid && r.restSolid;
     std::vector<std::pair<Mesh, QString>> out;
-    if (keep != lc::Keep::Inside) out.push_back({std::move(r.rest), nm});
-    if (keep != lc::Keep::Outside) out.push_back({std::move(r.piece), keep == lc::Keep::Inside ? nm + " recorte" : nm + " recorte"});
-    mw_->replaceWith(i, std::move(out), "Corte por contorno");
+    int nr = 0;
+    for (auto& pt : m.parts) {
+      QString n;
+      if (pt.from < 0) n = nr++ ? QString("%1 %2").arg(nm).arg(nr) : nm;
+      else if (!multi) n = nm + " recorte";
+      else n = nm + " recorte – " + (pt.from < jn.size() ? jn[pt.from] : QString::number(pt.from + 1));
+      out.push_back({std::move(pt.mesh), n});
+    }
+    size_t nparts = out.size();
+    mw_->replaceWith(i, std::move(out), uids.size() > 1 ? QString("Corte por contornos (%1)").arg(uids.size()) : QString("Corte por contorno"));
     clear();
-    if (solid) toast(QString("Recorte feito: peças fechadas e com encaixe perfeito ✓ (%1 s)").arg(secs, 0, 'f', 2), 1);
-    else toast("Recorte feito, mas uma das partes ficou aberta — use Verificar e reparar", 2);
+    if (!left.empty()) reattach(left);
+    QString more = left.empty() ? QString() : QString("\n%1 contorno(s) não recortado(s) continuam na peça").arg(left.size());
+    if (skipped && left.empty()) more += QString("\n%1 contorno(s) aberto(s)/oculto(s) ignorado(s)").arg(skipped);
+    if (uids.size() > 1) {
+      if (solid) toast(QString("Recorte feito: %1 contornos → %2 peças fechadas ✓ (%3 s)").arg(uids.size()).arg(nparts).arg(secs, 0, 'f', 2) + more, 1);
+      else toast("Recorte feito, mas uma das partes ficou aberta — use Verificar e reparar" + more, 2);
+    } else {
+      if (solid) toast(QString("Recorte feito: peças fechadas e com encaixe perfeito ✓ (%1 s)").arg(secs, 0, 'f', 2) + more, 1);
+      else toast("Recorte feito, mas uma das partes ficou aberta — use Verificar e reparar" + more, 2);
+    }
   };
-  if (prev_ && prevGen_ == gen_ && !computing_) {  // exatamente o que está na prévia
-    lc::Result r = *prev_;
+  if (many_ && prevGen_ == gen_ && !computing_ && manyUids_ == uids) {  // exatamente o que está na prévia
+    lc::ManyResult r = *many_;
     done(r, 0.0);
     return;
   }
   ensureCtx();
   auto ctx = ctx_;
-  auto c = ctrls();
-  auto P = params();
-  mw_->run<lc::Result>("Corte por contorno", [ctx, c, P]() { return lc::compute(*ctx, c, P); }, done);
+  mw_->run<lc::ManyResult>(uids.size() > 1 ? "Corte por contornos" : "Corte por contorno",
+                           [ctx, jobs, names]() { return lc::computeMany(*ctx, jobs, names); }, done);
 }
 
 // ------------------------------------------------------------------ mouse e teclado
@@ -505,7 +916,26 @@ bool ContourTool::press(QMouseEvent* e) {
       return true;
     }
   }
-  if (previewActive()) { status("Prévia: arraste pontos/alças, clique no traço para inserir, Enter recorta, Esc descarta"); return true; }
+  if (previewActive()) {
+    // contorno atual pronto: clicar em outro contorno o seleciona; clicar na peça começa um contorno novo.
+    // (enquanto o atual está aberto, os outros contornos são ignorados: ele só fecha no próprio 1º ponto)
+    int oc = contourAt(pos);
+    if (oc >= 0) { selectContour(oc); return true; }
+    Pt p;
+    if (!hitPart(pos, p, true)) return false;
+    newContour();
+    pts_.push_back(p);
+    if (lasso_) {
+      drawing_ = true;
+      lastLassoPx_ = pos;
+      retrace();
+      updateUi();
+      return true;
+    }
+    selPt_ = 0;
+    changed();
+    return true;
+  }
   if (lasso_ && !pts_.empty()) { status("Laço aberto: Enter fecha ou Esc recomeça"); return true; }
   Pt p;
   if (!hitPart(pos, p, true)) return false;
@@ -639,14 +1069,21 @@ bool ContourTool::key(QKeyEvent* e) {
       if (previewActive()) apply();
       else if (shift) finishLine();
       else if (!pts_.empty()) { pushUndo(); closeLoop(); }
+      else if (cs_.size() > 1) apply();
       return true;
     case Qt::Key_Backspace:
       if (!pts_.empty()) { pushUndo(); removePoint(int(pts_.size()) - 1); }
       return true;
     case Qt::Key_Escape:
-      if (pts_.empty()) return false;
-      clear();
-      status("Contorno descartado");
+      if (pts_.empty() && cs_.size() == 1) return false;
+      if (cs_.size() > 1) removeActive();
+      else {
+        clear();
+        status("Contorno descartado");
+      }
+      return true;
+    case Qt::Key_Plus:
+      newContour();
       return true;
     case Qt::Key_Delete: {
       int i = hoverPt_ >= 0 ? hoverPt_ : selPt_;
@@ -674,6 +1111,7 @@ bool ContourTool::key(QKeyEvent* e) {
       changed();
       return true;
     case Qt::Key_N:
+      if (shift) { newContour(); return true; }
       if (pts_.empty()) return false;
       prm_.cap = lc::Cap((int(prm_.cap) + 1) % 3);
       syncPanel();
@@ -706,28 +1144,70 @@ void ContourTool::drawGL(Renderer& R) {
   if (gpuDirty_) {
     gpuDirty_ = false;
     gpuHas_ = false;
-    if (prev_ && prev_->ok && !prev_->rest.empty() && !prev_->piece.empty()) {
-      R.upload(restGpu_, prev_->rest);
-      R.upload(pieceGpu_, prev_->piece);
-      if (!prev_->cutter.empty()) R.upload(cutterGpu_, prev_->cutter);
-      AABB pb = prev_->piece.bbox();
-      vec3 dir = pb.center() - path_.center;
-      if (glm::length(dir) < 1e-4f) dir = path_.normal;
-      explodeOff_ = glm::normalize(dir) * (pb.diag() * 0.25f + 2.0f);
-      gpuHas_ = true;
-      refresh();  // a peça (resto) é trocada no próximo quadro
+    pieceN_ = 0;
+    bool anyOk = false;
+    if (many_)
+      for (auto& r : many_->per) anyOk |= r.ok;
+    if (many_ && anyOk) {
+      size_t nj = manyUids_.size();
+      Mesh rest;
+      std::vector<Mesh> pieces(nj);
+      auto add = [&](const lc::Part& pt) {
+        if (pt.from < 0 || size_t(pt.from) >= nj) appendMesh(rest, pt.mesh);
+        else appendMesh(pieces[size_t(pt.from)], pt.mesh);
+      };
+      for (auto& pt : many_->parts) add(pt);
+      for (auto& pt : many_->dropped) add(pt);
+      if (!rest.empty()) {
+        R.upload(restGpu_, rest);
+        while (pieceGpus_.size() < nj) pieceGpus_.push_back(std::make_unique<GpuMesh>());
+        pieceCol_.assign(nj, kPiece);
+        pieceOff_.assign(nj, vec3(0));
+        for (size_t j = 0; j < nj; ++j) {
+          if (pieces[j].empty()) { pieceGpus_[j]->verts = 0; continue; }
+          R.upload(*pieceGpus_[j], pieces[j]);
+          for (int k = 0; k < int(cs_.size()); ++k)
+            if (cs_[k].uid == manyUids_[j]) pieceCol_[j] = colorOf(k);
+          AABB pb = pieces[j].bbox();
+          const auto& pr = many_->per[j].path;
+          vec3 dir = pb.center() - pr.center;
+          if (glm::length(dir) < 1e-4f) dir = pr.normal;
+          if (glm::length(dir) < 1e-6f) dir = vec3(0, 0, 1);
+          pieceOff_[j] = glm::normalize(dir) * (pb.diag() * 0.25f + 2.0f);
+        }
+        pieceN_ = int(nj);
+        if (pieceN_ == 1) explodeOff_ = pieceOff_[0];
+        cutterGpu_.verts = 0;
+        if (prev_ && prev_->ok && !prev_->cutter.empty()) R.upload(cutterGpu_, prev_->cutter);
+        gpuHas_ = true;
+        refresh();  // a peça (resto) é trocada no próximo quadro
+      }
     }
   }
-  bool showPrev = gpuHas_ && previewActive() && prev_ && prev_->ok;
+  bool showPrev = gpuHas_ && many_;
   if (showPrev) {
-    mat4 xf = glm::translate(mat4(1), explodeOff_);
-    R.drawMesh(pieceGpu_, kPiece, vp()->shade, 0, 1.0f, explode_ ? &xf : nullptr);
-    if (showCutter_ && !prev_->cutter.empty() && cutterGpu_.verts) {
+    for (int j = 0; j < pieceN_; ++j) {
+      if (!pieceGpus_[size_t(j)]->verts) continue;
+      mat4 xf = glm::translate(mat4(1), pieceOff_[size_t(j)]);
+      R.drawMesh(*pieceGpus_[size_t(j)], pieceCol_[size_t(j)], vp()->shade, 0, 1.0f, explode_ ? &xf : nullptr);
+    }
+    if (showCutter_ && prev_ && prev_->ok && !prev_->cutter.empty() && cutterGpu_.verts) {
       R.drawGhost(cutterGpu_, kCutter, 0.14f, false);
       R.drawGhost(cutterGpu_, kCutter, 0.38f, true);
     }
   }
-  if (pts_.empty()) return;
+  // os outros contornos (cada um na sua cor)
+  for (int k = 0; k < int(cs_.size()); ++k) {
+    if (k == cur_ || !cs_[k].visible) continue;
+    QColor c = colorOf(k);
+    for (auto& sg : cs_[k].segs)
+      if (sg.size() >= 2) R.polyline(sg, c, 2.5f);
+  }
+  if (pts_.empty()) {
+    R.flushLines(false, 0.28f, true);
+    R.flushLines(true, 1.0f);
+    return;
+  }
   QColor ok = previewActive() ? QColor("#5bd1ff") : QColor("#ffb04a");
   for (size_t i = 0; i < segs_.size(); ++i)
     if (segs_[i].size() >= 2) R.polyline(segs_[i], segOk_[i] ? ok : kBad, (int)i == hoverSeg_ ? 4.5f : (segOk_[i] ? 3.0f : 4.5f));
@@ -741,6 +1221,40 @@ void ContourTool::drawGL(Renderer& R) {
 }
 
 void ContourTool::paint(QPainter& p) {
+  // outros contornos: pontos pequenos na cor do contorno + rótulo
+  bool multi = cs_.size() > 1;
+  for (int k = 0; multi && k < int(cs_.size()); ++k) {
+    const auto& P = k == cur_ ? pts_ : cs_[k].pts;
+    if (P.empty() || (!cs_[k].visible && k != cur_)) continue;
+    QColor c = colorOf(k);
+    if (k != cur_) {
+      p.setPen(QPen(QColor(12, 14, 18), 1));
+      p.setBrush(c);
+      for (size_t i = 0; i < P.size(); ++i) {
+        if (P.size() > 30 && i % 4) continue;
+        QPointF s;
+        if (vp()->project(P[i].p, s)) p.drawEllipse(s, 3.0, 3.0);
+      }
+    }
+    QPointF s;
+    if (!vp()->project(P[0].p, s)) continue;
+    QString txt = nameOf(k) + (cs_[k].visible ? "" : " (oculto)");
+    QFont f = p.font();
+    f.setBold(k == cur_);
+    p.setFont(f);
+    QRectF br = p.fontMetrics().boundingRect(txt);
+    br.moveTopLeft(s + QPointF(12, -28));
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(16, 18, 24, 215));
+    p.drawRoundedRect(br.adjusted(-7, -3, 7, 3), 6, 6);
+    p.setPen(QPen(c, k == cur_ ? 2.0 : 1.2));
+    p.setBrush(Qt::NoBrush);
+    p.drawRoundedRect(br.adjusted(-7, -3, 7, 3), 6, 6);
+    p.setPen(c.lighter(130));
+    p.drawText(br, Qt::AlignCenter, txt);
+    f.setBold(false);
+    p.setFont(f);
+  }
   // alças do molde
   if (prm_.path == lc::Path::Smooth)
     for (int h = 0; h < int(pts_.size()) * 2; ++h) {
@@ -821,14 +1335,24 @@ void ContourTool::updateUi() {
                             : lineDone_ ? "<span style='color:#5bd1ff'>linha (faca) ✓</span>" : "<span style='color:#ffb04a'>aberto</span>";
     st = QString("%1 ponto(s) · %2").arg(pts_.size()).arg(state);
   }
+  bool multi = cs_.size() > 1;
+  if (multi) st = QString("<b style='color:%1'>%2</b> (%3 de %4) · ").arg(colorOf(cur_).name()).arg(nameOf(cur_).toHtmlEscaped()).arg(cur_ + 1).arg(cs_.size()) + st;
   int i = doc()->indexOf(partId_);
   if (i >= 0) st += "<br>Peça: <b>" + doc()->part(i)->name.toHtmlEscaped() + "</b>";
   if (info_) info_->setText(st);
+  int nReady = 0;
+  for (int k = 0; k < int(cs_.size()); ++k)
+    if ((k == cur_ ? previewActive() : ready(cs_[k])) && cs_[k].visible) ++nReady;
+  if (cutBtn2_) cutBtn2_->setText(multi ? QString("Recortar todos (%1)  (Enter)").arg(nReady) : QString("Recortar  (Enter)"));
+  if (cutSelBtn_) {
+    cutSelBtn_->setVisible(multi);
+    cutSelBtn_->setEnabled(previewActive());
+  }
   if (closeBtn_) closeBtn_->setEnabled(!closed_ && !lineDone_ && pts_.size() >= 3);
   if (lineBtn_) lineBtn_->setEnabled(!closed_ && !lineDone_ && pts_.size() >= 2);
   bool can = previewActive() && !(prev_ && prevGen_ == gen_ && !prev_->ok);
-  if (cutBtn_) cutBtn_->setEnabled(previewActive());
-  if (cutBtn2_) cutBtn2_->setEnabled(previewActive());
+  if (cutBtn_) cutBtn_->setEnabled(previewActive() || nReady > 0);
+  if (cutBtn2_) cutBtn2_->setEnabled(previewActive() || nReady > 0);
   if (ptInfo_) {
     if (selPt_ >= 0 && selPt_ < int(pts_.size()))
       ptInfo_->setText(QString("Ponto %1: <b>%2</b>%3").arg(selPt_ + 1).arg(pts_[selPt_].corner ? "canto vivo" : "suave")
@@ -846,7 +1370,8 @@ void ContourTool::updateUi() {
       if (!path_.ok && !path_.error.empty() && pts_.size() >= 2)
         d = "<span style='color:#ff8a96'>✗ " + QString::fromStdString(path_.error).toHtmlEscaped() + "</span><br><b>Dica:</b> " +
             QString::fromStdString(path_.hint).toHtmlEscaped();
-      else d = "Feche o laço (ou termine a linha) para ver a prévia do recorte.";
+      else d = pts_.empty() && multi ? "Contorno novo: clique (ou desenhe o laço) sobre a peça. Ele fecha só no próprio 1º ponto."
+                                    : "Feche o laço (ou termine a linha) para ver a prévia do recorte.";
     } else if (computing_ || prevGen_ != gen_ || !prev_) {
       d = "⏳ Atualizando prévia…";
     } else if (prev_->ok) {
@@ -859,6 +1384,34 @@ void ContourTool::updateUi() {
       d = "<span style='color:#ff8a96'>✗ " + QString::fromStdString(prev_->error).toHtmlEscaped() + "</span>";
       if (!prev_->hint.empty()) d += "<br><b>Dica:</b> " + QString::fromStdString(prev_->hint).toHtmlEscaped();
       d += notes(prev_->notes);
+    }
+    if (multi) {
+      // sobreposição do selecionado + resumo de todos os contornos
+      int uid = cs_[cur_].uid;
+      for (size_t j = 0; many_ && j < manyUids_.size() && j < many_->overlap.size(); ++j)
+        if (manyUids_[j] == uid)
+          for (auto& o : many_->overlap[j]) d += "<br><span style='color:#ffb04a'>⚠ " + QString::fromStdString(o).toHtmlEscaped() + "</span>";
+      d = QString("<b style='color:%1'>%2</b><br>").arg(colorOf(cur_).name()).arg(nameOf(cur_).toHtmlEscaped()) + d;
+      d += "<br><br><b>Todos os contornos:</b>";
+      for (int k = 0; k < int(cs_.size()); ++k) {
+        QString stt;
+        bool rd = k == cur_ ? previewActive() : ready(cs_[k]);
+        size_t np = k == cur_ ? pts_.size() : cs_[k].pts.size();
+        if (!cs_[k].visible) stt = "<span style='color:#8a93a3'>oculto (fica fora)</span>";
+        else if (np == 0) stt = "<span style='color:#8a93a3'>vazio</span>";
+        else if (!rd) stt = "<span style='color:#ffb04a'>aberto (não entra no corte)</span>";
+        else {
+          stt = "pronto";
+          for (size_t j = 0; many_ && j < manyUids_.size() && j < many_->per.size(); ++j)
+            if (manyUids_[j] == cs_[k].uid) {
+              const auto& r = many_->per[j];
+              if (!r.ok) stt = "<span style='color:#ff8a96'>✗ " + QString::fromStdString(r.error).toHtmlEscaped() + "</span>";
+              else if (j < many_->overlap.size() && !many_->overlap[j].empty()) stt = "<span style='color:#ffb04a'>⚠ sobreposição — recortado em sequência</span>";
+              else stt = QString("<span style='color:#7be495'>✓ %1 mm³</span>").arg(QLocale().toString(r.piece.volume(), 'f', 0));
+            }
+        }
+        d += QString("<br><span style='color:%1'>●</span> %2: %3").arg(colorOf(k).name()).arg(nameOf(k).toHtmlEscaped()).arg(stt);
+      }
     }
     diag_->setText(d);
   }
@@ -910,14 +1463,17 @@ QWidget* ContourTool::bottomBar() {
   connect(u, &QPushButton::clicked, this, [this] { if (!localUndo(false)) status("Nada para desfazer no contorno"); });
   auto* l = makeButton("Descartar", "trash");
   l->setToolTip("Descarta o contorno e a prévia (Esc)");
-  connect(l, &QPushButton::clicked, this, &ContourTool::clear);
+  connect(l, &QPushButton::clicked, this, &ContourTool::removeActive);
+  auto* nb = makeButton("Novo contorno", "plus");
+  nb->setToolTip("Começa outro contorno sem perder os já marcados (Shift+N)");
+  connect(nb, &QPushButton::clicked, this, &ContourTool::newContour);
   auto* x = makeButton("Recortar", "scissors", "primary");
   x->setToolTip("Aplica exatamente o que a prévia mostra (Enter)");
   connect(x, &QPushButton::clicked, this, &ContourTool::apply);
   closeBtn_ = c;
   lineBtn_ = ln;
   cutBtn_ = x;
-  for (auto* b : {c, ln, u, l, x}) h->addWidget(b);
+  for (auto* b : {c, ln, nb, u, l, x}) h->addWidget(b);
   connect(this, &ContourTool::hintsChanged, seg, [this, seg] { seg->setIndex(lasso_ ? 1 : 0); });
   updateUi();
   return bar_;
@@ -950,6 +1506,48 @@ QWidget* ContourTool::createPanel() {
   connect(lb, &QPushButton::clicked, this, &ContourTool::finishLine);
   c0->body()->addWidget(row({fb, lb}));
   lay->addWidget(c0);
+
+  // 1b. vários contornos
+  auto* cl = new Card("Contornos", "layers");
+  cl->body()->addWidget(mutedLabel("Recorte várias áreas de uma vez: cada contorno tem os próprios ajustes. "
+                                   "Selecione aqui (ou clique nele na peça) para editar."));
+  list_ = new QListWidget;
+  list_->setObjectName("contourList");
+  list_->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
+  list_->setToolTip("Marque/desmarque para mostrar/ocultar · duplo clique renomeia");
+  connect(list_, &QListWidget::currentRowChanged, this, [this](int r) { if (r >= 0) selectContour(r); });
+  connect(list_, &QListWidget::itemChanged, this, [this](QListWidgetItem* it) {
+    int k = list_->row(it);
+    if (k < 0 || k >= int(cs_.size())) return;
+    bool vis = it->checkState() == Qt::Checked;
+    if (vis != cs_[k].visible) setContourVisible(k, vis);
+    else if (it->text() != nameOf(k)) renameContour(k, it->text());
+  });
+  cl->body()->addWidget(list_);
+  newBtn_ = makeButton("Novo contorno  (Shift+N)", "plus", "primary");
+  newBtn_->setToolTip("Começa outro contorno sem perder os já marcados (também: clique na peça fora do contorno pronto)");
+  connect(newBtn_, &QPushButton::clicked, this, &ContourTool::newContour);
+  cl->body()->addWidget(newBtn_);
+  auto* rn = makeButton("Renomear", "point");
+  connect(rn, &QPushButton::clicked, this, [this] { if (list_ && list_->currentItem()) list_->editItem(list_->currentItem()); });
+  auto* dp = makeButton("Duplicar", "copy");
+  connect(dp, &QPushButton::clicked, this, [this] { duplicateActive(false); });
+  auto* dm = makeButton("Espelhar cópia", "mirror");
+  dm->setToolTip("Cria um novo contorno espelhado em X (ex.: o outro braço)");
+  connect(dm, &QPushButton::clicked, this, [this] { duplicateActive(true); });
+  cl->body()->addWidget(row({rn, dp, dm}));
+  auto* vi = makeButton("Mostrar/ocultar", "eye");
+  connect(vi, &QPushButton::clicked, this, [this] { storeActive(); setContourVisible(cur_, !cs_[cur_].visible); });
+  auto* rm = makeButton("Excluir", "trash");
+  rm->setToolTip("Exclui o contorno selecionado (Esc)");
+  connect(rm, &QPushButton::clicked, this, &ContourTool::removeActive);
+  cl->body()->addWidget(row({vi, rm}));
+  auto* all = makeButton("Aplicar estes ajustes a todos", "check");
+  all->setToolTip("Copia caminho, profundidade, tampa, bojo, deslocamento, folga, lado e o que manter do contorno selecionado para todos");
+  connect(all, &QPushButton::clicked, this, &ContourTool::applyToAll);
+  cl->body()->addWidget(all);
+  lay->addWidget(cl);
+  refreshList();
 
   // 2. caminho
   auto* c1 = new Card("Caminho entre os pontos", "lasso");
@@ -1060,12 +1658,17 @@ QWidget* ContourTool::createPanel() {
   cutBtn2_ = makeButton("Recortar  (Enter)", "scissors", "primary");
   connect(cutBtn2_, &QPushButton::clicked, this, &ContourTool::apply);
   auto* cancel = makeButton("Cancelar  (Esc)", "x");
-  connect(cancel, &QPushButton::clicked, this, &ContourTool::clear);
+  cancel->setToolTip("Descarta o contorno selecionado (com vários, exclui só ele)");
+  connect(cancel, &QPushButton::clicked, this, &ContourTool::removeActive);
   c3->body()->addWidget(cutBtn2_);
+  cutSelBtn_ = makeButton("Recortar só o selecionado", "scissors");
+  cutSelBtn_->setToolTip("Recorta apenas o contorno selecionado; os outros continuam marcados na peça que fica");
+  connect(cutSelBtn_, &QPushButton::clicked, this, &ContourTool::applySelected);
+  c3->body()->addWidget(cutSelBtn_);
   c3->body()->addWidget(cancel);
   auto* sv = makeButton("Salvar contorno…", "save");
   connect(sv, &QPushButton::clicked, this, [this] {
-    if (pts_.empty()) { toast("Nada para salvar: desenhe um contorno", 2); return; }
+    if (!anyPts()) { toast("Nada para salvar: desenhe um contorno", 2); return; }
     QString f = QFileDialog::getSaveFileName(mw_, "Salvar contorno", "contorno.fcontorno.json", "Contorno Fractomi (*.json)");
     if (!f.isEmpty()) { if (saveTo(f)) toast("Contorno salvo ✓", 1); else toast("Não foi possível salvar o contorno", 3); }
   });
@@ -1077,7 +1680,7 @@ QWidget* ContourTool::createPanel() {
   c3->body()->addWidget(row({sv, ld}));
   c3->body()->addWidget(mutedLabel("Teclas: Enter recorta · Esc descarta · Ctrl+Z/Ctrl+Shift+Z desfaz/refaz · C canto/suave · "
                                    "I inverte lado · W caminho · D profundidade · N tampa · [ ] bojo · X espelha · E afasta · "
-                                   "Shift+Enter termina linha · Delete apaga ponto"));
+                                   "Shift+Enter termina linha · Delete apaga ponto · Shift+N novo contorno"));
   lay->addWidget(c3);
   lay->addStretch();
   syncPanel();
@@ -1086,39 +1689,77 @@ QWidget* ContourTool::createPanel() {
 }
 
 // ------------------------------------------------------------------ salvar / abrir
+namespace {
+QJsonArray v3j(const vec3& v) { return QJsonArray{v.x, v.y, v.z}; }
+vec3 jv3(const QJsonValue& x) {
+  QJsonArray a = x.toArray();
+  return a.size() == 3 ? vec3(float(a[0].toDouble()), float(a[1].toDouble()), float(a[2].toDouble())) : vec3(0);
+}
+QJsonObject paramsJson(const lc::Params& prm, int dirMode, const vec3& dirVec) {
+  QJsonObject pr;
+  pr["caminho"] = int(prm.path);
+  pr["suavizacao"] = prm.smooth;
+  pr["modo"] = int(prm.mode);
+  pr["tampa"] = int(prm.cap);
+  pr["bojo"] = prm.bulge;
+  pr["profundidade"] = prm.depth;
+  pr["deslocar"] = prm.offset;
+  pr["folga"] = prm.kerf;
+  pr["inverter"] = prm.flip;
+  pr["manter"] = int(prm.keep);
+  pr["desembaracar"] = prm.untangle;
+  pr["direcaoModo"] = dirMode;
+  pr["direcao"] = v3j(dirVec);
+  return pr;
+}
+void parseParams(const QJsonObject& pr, lc::Params& prm, int& dirMode, vec3& dirVec) {
+  prm.path = lc::Path(std::clamp(pr["caminho"].toInt(1), 0, 2));
+  prm.smooth = float(pr["suavizacao"].toDouble(0.5));
+  prm.mode = lc::Mode(std::clamp(pr["modo"].toInt(0), 0, 2));
+  prm.cap = lc::Cap(std::clamp(pr["tampa"].toInt(0), 0, 2));
+  prm.bulge = float(pr["bojo"].toDouble(0));
+  prm.depth = float(pr["profundidade"].toDouble(10));
+  prm.offset = float(pr["deslocar"].toDouble(0));
+  prm.kerf = float(pr["folga"].toDouble(0));
+  prm.flip = pr["inverter"].toBool();
+  prm.keep = lc::Keep(std::clamp(pr["manter"].toInt(0), 0, 2));
+  prm.untangle = pr["desembaracar"].toBool(true);
+  dirMode = pr["direcaoModo"].toInt(0);
+  if (pr.contains("direcao")) dirVec = jv3(pr["direcao"]);
+}
+}  // namespace
+
 bool ContourTool::saveTo(const QString& file) const {
   QJsonObject o;
   o["formato"] = "fractomi-contorno";
-  o["versao"] = 1;
+  o["versao"] = 2;
   int i = doc()->indexOf(partId_);
   if (i >= 0) o["peca"] = doc()->part(i)->name;
-  o["fechado"] = closed_;
-  o["linha"] = lineDone_;
-  QJsonArray arr;
-  auto v3 = [](const vec3& v) { return QJsonArray{v.x, v.y, v.z}; };
-  for (auto& q : pts_) {
-    QJsonObject p;
-    p["p"] = v3(q.p);
-    if (q.corner) p["canto"] = true;
-    if (q.custom) { p["entrada"] = v3(q.hin); p["saida"] = v3(q.hout); }
-    arr.append(p);
+  auto S = states();
+  QJsonArray cs;
+  for (int k = 0; k < int(S.size()); ++k) {
+    const CState& c = S[size_t(k)];
+    if (c.pts.empty()) continue;
+    QJsonObject co;
+    co["nome"] = nameOf(k);
+    co["visivel"] = c.visible;
+    co["fechado"] = c.closed;
+    co["linha"] = c.line;
+    QJsonArray arr;
+    for (auto& q : c.pts) {
+      QJsonObject p;
+      p["p"] = v3j(q.p);
+      if (q.corner) p["canto"] = true;
+      if (q.custom) { p["entrada"] = v3j(q.hin); p["saida"] = v3j(q.hout); }
+      arr.append(p);
+    }
+    co["pontos"] = arr;
+    co["parametros"] = paramsJson(c.prm, c.dirMode, c.dirVec);
+    cs.append(co);
   }
-  o["pontos"] = arr;
-  QJsonObject pr;
-  pr["caminho"] = int(prm_.path);
-  pr["suavizacao"] = prm_.smooth;
-  pr["modo"] = int(prm_.mode);
-  pr["tampa"] = int(prm_.cap);
-  pr["bojo"] = prm_.bulge;
-  pr["profundidade"] = prm_.depth;
-  pr["deslocar"] = prm_.offset;
-  pr["folga"] = prm_.kerf;
-  pr["inverter"] = prm_.flip;
-  pr["manter"] = int(prm_.keep);
-  pr["desembaracar"] = prm_.untangle;
-  pr["direcaoModo"] = dirMode_;
-  pr["direcao"] = v3(dirVec_);
-  o["parametros"] = pr;
+  if (cs.isEmpty()) return false;
+  o["contornos"] = cs;
+  o["ativo"] = std::clamp(cur_, 0, int(cs.size()) - 1);
   QFile f(file);
   if (!f.open(QIODevice::WriteOnly)) return false;
   f.write(QJsonDocument(o).toJson());
@@ -1142,48 +1783,58 @@ bool ContourTool::loadFrom(const QString& file) {
     mesh_ = part->mesh;
   }
   ensureCtx();
-  auto rv = [](const QJsonValue& v) {
-    QJsonArray a = v.toArray();
-    return a.size() == 3 ? vec3(float(a[0].toDouble()), float(a[1].toDouble()), float(a[2].toDouble())) : vec3(0);
-  };
-  std::vector<Pt> np;
+  // versão 1: um contorno no próprio objeto; versão 2: lista "contornos"
+  std::vector<QJsonObject> objs;
+  if (o.contains("contornos"))
+    for (const auto& v : o["contornos"].toArray()) objs.push_back(v.toObject());
+  else objs.push_back(o);
   float r = mesh_->bbox().diag();
-  for (const auto& v : o["pontos"].toArray()) {
-    QJsonObject p = v.toObject();
-    Pt q{rv(p["p"]), -1};
-    vec3 sp;
-    int t = ctx_->closest(q.p, r * 0.05f, &sp);
-    if (t < 0) t = ctx_->closest(q.p, r, &sp);
-    if (t < 0) continue;
-    q.p = sp;
-    q.tri = t;
-    q.corner = p["canto"].toBool();
-    if (p.contains("entrada")) { q.custom = true; q.hin = rv(p["entrada"]); q.hout = rv(p["saida"]); }
-    np.push_back(q);
+  std::vector<CState> loaded;
+  for (auto& co : objs) {
+    CState c;
+    for (const auto& v : co["pontos"].toArray()) {
+      QJsonObject p = v.toObject();
+      Pt q{jv3(p["p"]), -1};
+      vec3 sp;
+      int t = ctx_->closest(q.p, r * 0.05f, &sp);
+      if (t < 0) t = ctx_->closest(q.p, r, &sp);
+      if (t < 0) continue;
+      q.p = sp;
+      q.tri = t;
+      q.corner = p["canto"].toBool();
+      if (p.contains("entrada")) { q.custom = true; q.hin = jv3(p["entrada"]); q.hout = jv3(p["saida"]); }
+      c.pts.push_back(q);
+    }
+    if (c.pts.size() < 2) continue;
+    c.closed = co["fechado"].toBool() && c.pts.size() >= 3;
+    c.line = !c.closed && co["linha"].toBool();
+    c.prm = prm_;
+    c.dirMode = dirMode_;
+    c.dirVec = dirVec_;
+    parseParams(co["parametros"].toObject(), c.prm, c.dirMode, c.dirVec);
+    c.name = co["nome"].toString();
+    c.visible = co["visivel"].toBool(true);
+    loaded.push_back(c);
   }
-  if (np.size() < 2) return false;
+  if (loaded.empty()) return false;
   pushUndo();
-  pts_ = np;
-  closed_ = o["fechado"].toBool() && np.size() >= 3;
-  lineDone_ = !closed_ && o["linha"].toBool();
-  QJsonObject pr = o["parametros"].toObject();
-  prm_.path = lc::Path(std::clamp(pr["caminho"].toInt(1), 0, 2));
-  prm_.smooth = float(pr["suavizacao"].toDouble(0.5));
-  prm_.mode = lc::Mode(std::clamp(pr["modo"].toInt(0), 0, 2));
-  prm_.cap = lc::Cap(std::clamp(pr["tampa"].toInt(0), 0, 2));
-  prm_.bulge = float(pr["bojo"].toDouble(0));
-  prm_.depth = float(pr["profundidade"].toDouble(10));
-  prm_.offset = float(pr["deslocar"].toDouble(0));
-  prm_.kerf = float(pr["folga"].toDouble(0));
-  prm_.flip = pr["inverter"].toBool();
-  prm_.keep = lc::Keep(std::clamp(pr["manter"].toInt(0), 0, 2));
-  prm_.untangle = pr["desembaracar"].toBool(true);
-  dirMode_ = pr["direcaoModo"].toInt(0);
-  if (pr.contains("direcao")) dirVec_ = rv(pr["direcao"]);
+  for (size_t k = 0; k < loaded.size(); ++k) {
+    loaded[k].uid = nextUid_++;
+    loaded[k].color = int(k);
+    if (loaded.size() == 1) loaded[k].name.clear();
+  }
+  nextColor_ = int(loaded.size());
+  nextNum_ = int(loaded.size()) + 1;
+  cs_ = loaded;
+  int act = std::clamp(o["ativo"].toInt(0), 0, int(cs_.size()) - 1);
+  for (int k = 0; k < int(cs_.size()); ++k)
+    if (k != act) cs_[k].segs = segsFor(cs_[k]);
   doc()->select(idx);
-  syncPanel();
+  loadActive(act);
   changed();
+  schedulePreview();
   emit hintsChanged();
-  toast(QString("Contorno aberto ✓ (%1 pontos)").arg(pts_.size()), 1);
+  if (cs_.size() > 1) toast(QString("%1 contornos abertos ✓").arg(cs_.size()), 1);
+  else toast(QString("Contorno aberto ✓ (%1 pontos)").arg(pts_.size()), 1);
   return true;
 }
