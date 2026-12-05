@@ -1,4 +1,4 @@
-FRACTOMI 1.4.0 — corte, encaixes e preparo de modelos 3D para impressão
+FRACTOMI 1.5.0 — corte, encaixes e preparo de modelos 3D para impressão
 =======================================================================
 Desenvolvido por: CleitinhoDEV
 Site: https://www.bugzinho.com/   ·   Apoie: https://www.bugzinho.com/donate
@@ -75,6 +75,25 @@ CONTORNO COM PRÉVIA EDITÁVEL (novo na 1.3.0)
   Linha aberta: Shift+Enter = faca curva que atravessa a peça.
   Ctrl+Z/Ctrl+Shift+Z desfazem a edição; Esc descarta; Salvar/Abrir contorno
   (.json); Espelhar X/Y/Z; Encaixar em vértices e arestas.
+
+FENDA — RECORTAR SEM SEPARAR (novo na 1.5.0)
+  Em Contorno na superfície, desenhe uma linha (Terminar linha, Shift+Enter) ou
+  um laço e escolha "Tipo de recorte: Fenda (unida)". Em vez de dividir a peça,
+  remove uma lâmina fina ao longo do contorno (braços colados ao corpo, faca que
+  corta só metade): as faces dos dois lados ficam fechadas e a peça continua
+  UMA só (mesma camada, nome, cor e pasta).
+  Ajustes ao vivo: Folga da fenda (0,05-2 mm, padrão 0,2), Atravessar ou
+  Profundidade, Margem no início/fim (negativa estende), Ponta arredondada.
+  "Garantir que a peça continue inteira" avisa se a fenda for separar e oferece
+  "Reduzir até ficar unida" ou "Usar corte normal".
+  Depois de aplicar, o contorno continua: ajuste e "Reaplicar fenda". Ctrl+Z
+  volta a peça original e mantém os contornos.
+  Folga mínima para impressão: ~0,2-0,3 mm (FDM) e 0,1-0,15 mm (resina).
+
+PAINÉIS AJUSTÁVEIS (novo na 1.5.0)
+  Arraste a borda do painel da direita (ou da barra da esquerda) para alargar;
+  a largura fica salva. Duplo clique na borda volta ao padrão. Com vários
+  contornos o painel não passa mais da janela.
 
 VÁRIOS CONTORNOS (novo na 1.4.0)
   Depois de fechar um laço, clique na peça fora dele (ou "+ Novo contorno",

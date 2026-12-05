@@ -118,6 +118,7 @@ Regras: trabalhar só neste branch; não mexer em main, v1.1.0, v1.2.0, tags/rel
 ## v1.5.0 — painel redimensionável + Fenda (branch v1.5.0)
 - causa do painel "empurrado": dicas da barra de status (QHBoxLayout) aumentam a largura mínima da janela com vários contornos → a janela passa da tela
 - [x] núcleo: fenda (`Params::slit`, lâmina de folga ajustável, margens/ponte, ponta arredondada + alívio, atravessar/profundidade, `separates`, `fitJoined`, computeMany com `slabs`) + 15 testes
-- [ ] painel: barra de dicas sem largura mínima, divisórias arrastáveis (esq./dir.) com largura salva, teste GUI
-- [ ] fenda na interface: tipo por contorno, prévia da lâmina, manter unido (reduzir/usar corte normal), aplicar na mesma peça, editável depois de aplicar, desfazer restaura contornos
-- [ ] ajuda, README, LEIA-ME, 1.5.0, release
+- [x] painel: barra de dicas sem largura mínima (HintsBar), divisórias arrastáveis (esq. 180–360, dir. 300–760) com largura salva, duplo clique = padrão, barra flutuante compacta (só ícones) quando a vista fica estreita; teste GUI 1/2/3 contornos
+- [x] fenda na interface: tipo por contorno, prévia da lâmina, folga/margens/alívio ao vivo, manter unido (reduzir/usar corte normal), aplicar na mesma peça, editável depois de aplicar (Reaplicar), desfazer restaura contornos; 22 verificações GUI (seção 16)
+- [x] ajuda (seção "Fenda", 30 seções, imagens), README, LEIA-ME, versão 1.5.0
+- [ ] Windows/wine, pacote, release

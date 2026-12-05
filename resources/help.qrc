@@ -33,4 +33,7 @@
   <file alias="contorno_painel.png">help/contorno_painel.png</file>
   <file alias="contorno_restantes.png">help/contorno_restantes.png</file>
   <file alias="contorno_sobreposicao.png">help/contorno_sobreposicao.png</file>
+  <file alias="painel_largo.png">help/painel_largo.png</file>
+  <file alias="fenda_previa.png">help/fenda_previa.png</file>
+  <file alias="fenda_resultado.png">help/fenda_resultado.png</file>
 </qresource></RCC>

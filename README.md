@@ -53,6 +53,9 @@ para booleanas robustas e garante que **toda peça cortada sai estanque** (fecha
 
 Todas as versões: **[Releases](https://github.com/cleitinhodev/fractomi/releases)**.
 
+> 🧪 **Versão de teste 1.5.0** (pré-lançamento): [`Fractomi-1.5.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v1.5.0/Fractomi-1.5.0-Windows-x64.zip)
+> — **Fenda**: recorta um espaço fino na peça **sem separá-la** (braços colados, faca até a metade) e painéis com **largura ajustável**. Veja [Novidades da 1.5.0](#-novidades-da-150).
+>
 > 🧪 **Versão de teste 1.4.0** (pré-lançamento): [`Fractomi-1.4.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v1.4.0/Fractomi-1.4.0-Windows-x64.zip)
 > — **vários contornos** de uma vez: cada laço com os próprios ajustes, prévia colorida, recortar todos ou só o selecionado. Veja [Novidades da 1.4.0](#-novidades-da-140).
 >
@@ -64,6 +67,28 @@ Todas as versões: **[Releases](https://github.com/cleitinhodev/fractomi/release
 >
 > 🧪 **Versão de teste 1.1.0** (pré-lançamento): [`Fractomi-1.1.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v1.1.0/Fractomi-1.1.0-Windows-x64.zip)
 > — projetos `.fractomi`, camadas com pastas e bloqueio, exportação em lote. Veja [Novidades da 1.1.0](#-novidades-da-110).
+
+## 🆕 Novidades da 1.5.0
+
+- **Fenda (recortar sem separar)**: novo tipo de recorte por contorno. Em vez de dividir a peça, remove uma **lâmina fina**
+  ao longo do contorno — ideal para **braços muito colados** ao corpo ou uma **“faca” que corta só metade** do objeto. As faces dos
+  dois lados ficam **fechadas** e continuam encaixando certinho, e tudo segue sendo **o mesmo objeto** (mesma camada, nome, cor e pasta).
+- **Ajustes ao vivo na prévia**: **folga da fenda** (0,05–2 mm, padrão 0,2 mm; a lâmina removida aparece destacada),
+  **atravessar** ou **até a profundidade**, **margens** no início/fim (positivas deixam material, negativas estendem a fenda),
+  **ponta arredondada** com furo de alívio.
+- **Garantir que a peça continue inteira**: se a fenda for separar a peça, o diagnóstico avisa e oferece **Reduzir até ficar
+  unida** ou **Usar corte normal**.
+- **Editável depois de aplicar**: o contorno continua na peça — ajuste e clique em **Reaplicar fenda**; **Ctrl+Z** volta a peça
+  original mantendo os contornos. Fendas e cortes normais podem ser misturados na lista de contornos (um único passo de desfazer).
+- O painel explica a **folga mínima para impressão** (~0,2–0,3 mm em FDM, 0,1–0,15 mm em resina).
+- **Painel da direita corrigido e redimensionável**: com vários contornos o painel não “foge” mais para a direita (a causa era a
+  barra de dicas aumentando a largura mínima da janela). Arraste a **borda** do painel da direita ou da barra da esquerda para
+  alargar; a largura fica salva (duplo clique volta ao padrão). Textos longos quebram linha e não há rolagem horizontal.
+
+| | |
+|---|---|
+| ![Prévia da fenda](docs/images/fenda-previa.png) <br> **Prévia da fenda e seus ajustes** | ![Fenda aplicada](docs/images/fenda-resultado.png) <br> **Fenda aplicada na mesma peça (Reaplicar)** |
+| ![Painel alargado](docs/images/painel-largo.png) <br> **Painel alargado arrastando a borda** | |
 
 ## 🆕 Novidades da 1.4.0
 
@@ -368,9 +393,12 @@ surface contour/lasso into an editable cut: the path follows the surface, closin
 bulge, through-all or to-depth, offset, kerf, side to keep, editable spline with handles, mirror, snap, save/load, in-session undo), sharp or
 self-crossing loops are untangled automatically, and failures explain why with a hint. Version 1.4.0 (pre-release) allows several
 contours on the same part, each with its own settings (a contour list on the right; each loop closes only on its own first point),
-previews them together in distinct colours and cuts all of them in one undo step, or only the selected one. Every cut part comes out watertight.
+previews them together in distinct colours and cuts all of them in one undo step, or only the selected one. Version 1.5.0 (pre-release) adds a per-contour "slit" mode that removes a
+thin, adjustable slab (default 0.2 mm) along the contour without separating the part — e.g. arms glued to a body or a knife that cuts
+only half-way — keeping one watertight object on the same layer, with live preview, end margins, rounded relief, a "keep joined" check
+and re-apply after applying; the side panels are now resizable by dragging their borders. Every cut part comes out watertight.
 It is written in C++20 with Qt 6/OpenGL and the Manifold geometry kernel. The UI and the built-in
-tutorial (F1, searchable, 29 sections) are in Portuguese; the neon animated look can be turned off in Preferences.
+tutorial (F1, searchable, 30 sections) are in Portuguese; the neon animated look can be turned off in Preferences.
 
 - **Download:** see [Releases](https://github.com/cleitinhodev/fractomi/releases) — Windows x64 zip (portable) and Linux x64 tar.gz.
 - **Build:** `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && ninja -C build` (Qt 6.5+, C++20). See [Compilar](#-compilar).

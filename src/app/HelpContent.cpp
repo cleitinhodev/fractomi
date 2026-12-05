@@ -53,6 +53,10 @@ atalho e uma dica. <b>Esc</b> sempre volta para Selecionar.</p>
 <p>Mostra as opções da ferramenta ativa em <b>cartões</b>. Campos numéricos aceitam digitação (Enter confirma) e
 roda do mouse. Ao trocar de ferramenta o painel <b>volta sempre ao topo</b>. Embaixo fica o painel de <b>Camadas</b>
 (veja a seção Camadas e pastas).</p>
+<p><b>Largura ajustável</b>: arraste a <b>borda</b> entre a vista 3D e o painel da direita (ou a barra da esquerda) para
+alargar ou estreitar; a largura fica salva para a próxima vez. <b>Duplo clique</b> na borda volta ao tamanho padrão. Textos
+longos (como nomes de contornos) quebram linha ou são abreviados — o painel nunca passa da janela.</p>
+)" IMG("painel_largo", "Painel da direita alargado arrastando a borda, com dois contornos (um de nome comprido).") R"(
 <h3>Vista 3D</h3>
 <ul>
 <li><b>Cubo de vista</b> no canto: clique numa face, aresta ou canto para olhar daquela direção.</li>
@@ -245,6 +249,47 @@ cruzam ou encostam, o diagnóstico do contorno mostra <b>⚠ sobreposição</b>;
 Se um contorno ficar sobre uma parte que outro descartou (“O que manter”), aparece o motivo e a dica.</p>
 )" IMG("contorno_sobreposicao", "Dois contornos sobrepostos: aviso no diagnóstico e recorte em sequência.") R"(
 )" TIP("Com um contorno só, tudo funciona exatamente como antes.")},
+
+{"contourslit", "Fenda (recortar sem separar)", "scissors", R"(
+<h1>Fenda — recortar sem separar a peça</h1>
+<p>Às vezes não se quer <b>dividir</b> a peça, e sim <b>abrir um espaço fino</b> dentro dela: braços muito colados ao corpo,
+dedos grudados, ou uma “faca” que corta só <b>metade</b> do objeto enquanto a outra metade continua unida. A <b>Fenda</b>
+remove uma lâmina fina ao longo do contorno: as faces dos dois lados ficam <b>fechadas</b> (cada braço com a sua
+superfície) e continuam <b>encaixando certinho</b>, mas tudo segue sendo <b>o mesmo objeto</b> — mesma camada, nome, cor e
+pasta.</p>
+)" IMG("fenda_previa", "Prévia da fenda entre dois blocos encostados: a lâmina removida aparece destacada e os ajustes ficam no painel.") R"(
+<h3>Como fazer</h3>
+<ol>
+<li>Em <b>Contorno na superfície</b>, desenhe uma <b>linha</b> (pontos + <b>Terminar linha</b>, Shift+Enter) entre as partes
+coladas, ou um laço fechado.</li>
+<li>No painel, em <b>Tipo de recorte (deste contorno)</b>, escolha <b>Fenda (unida)</b>.</li>
+<li>Ajuste ao vivo — a prévia acompanha cada mudança:
+<ul>
+<li><b>Folga da fenda</b> (0,05–2 mm; padrão 0,2 mm): a espessura da lâmina removida.</li>
+<li><b>Profundidade do corte</b>: <b>Atravessar</b> (de lado a lado na direção do corte) ou <b>Profundidade</b> (só até a
+medida escolhida, a partir da superfície).</li>
+<li><b>Margem no início / no fim</b>: positiva deixa material sem cortar na ponta; negativa estende a fenda além do último
+ponto (para sair da peça por inteiro).</li>
+<li><b>Ponta arredondada (alívio)</b> e <b>Raio do alívio</b>: um furinho redondo no fim da fenda, que evita uma quina viva
+e deixa a ponta mais resistente.</li>
+<li><b>Garantir que a peça continue inteira</b>: se a fenda for separar a peça, o diagnóstico avisa e oferece
+<b>Reduzir até ficar unida</b> (diminui a profundidade/aumenta as margens) ou <b>Usar corte normal</b>.</li>
+</ul></li>
+<li><b>Recortar</b> (Enter) aplica a fenda <b>na mesma peça</b>.</li>
+</ol>
+)" IMG("fenda_resultado", "Fenda aplicada: a peça continua uma só e fechada; o contorno continua editável (Reaplicar fenda).") R"(
+<h3>Continua editável</h3>
+<ul>
+<li>Depois de aplicar, o contorno <b>fica na peça</b>: mude a folga, as margens ou a profundidade e clique em
+<b>Reaplicar fenda</b> — a fenda é refeita a partir da peça original (um passo de desfazer “Reajustar fenda”).</li>
+<li><b>Ctrl+Z</b> volta a peça original e mantém os contornos, para você ajustar e aplicar de novo.</li>
+<li>Em <b>Vários contornos</b>, cada contorno tem o próprio tipo: dá para ter fendas e cortes normais juntos, aplicados
+num único passo de desfazer.</li>
+</ul>
+<h3>Folga para impressão</h3>
+<p>Para as faces <b>não grudarem</b> na impressão é preciso uma folga mínima: cerca de <b>0,2–0,3 mm em FDM</b> e
+<b>0,1–0,15 mm em resina</b>. Folgas muito finas podem fundir; muito grossas deixam o encaixe frouxo.</p>
+)" TIP("A fenda nunca cria uma peça nova: se a ideia é realmente separar, use o tipo “Separar”.")},
 
 {"brush", "Pincel de recorte (B)", "brush", R"(
 <h1>Pincel de recorte <span class=key>B</span></h1>
