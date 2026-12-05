@@ -1792,6 +1792,7 @@ QWidget* ContourTool::bottomBar() {
   closeBtn_ = c;
   lineBtn_ = ln;
   cutBtn_ = x;
+  for (auto* b : {prevBtn2_, editBtn2_, x}) b->setProperty("keepText", true);  // com pouco espaço, estes mantêm o texto
   for (auto* b : {c, ln, nb, u, l, prevBtn2_, editBtn2_, x}) h->addWidget(b);
   connect(this, &ContourTool::hintsChanged, seg, [this, seg] { seg->setIndex(lasso_ ? 1 : 0); });
   updateUi();
@@ -1899,6 +1900,7 @@ QWidget* ContourTool::createPanel() {
   connect(autoT_, &Toggle::toggled, this, [this](bool b) { setAutoPreview(b); });
   cp->body()->addWidget(autoT_);
   lay->addWidget(cp);
+  prevCard_ = cp;
 
   // 2. caminho
   auto* c1 = new Card("Caminho entre os pontos", "lasso");
@@ -2064,7 +2066,7 @@ QWidget* ContourTool::createPanel() {
   cutterT_ = new Toggle("Mostrar superfície de corte", showCutter_);
   connect(cutterT_, &Toggle::toggled, this, [this](bool b) { showCutter_ = b; refresh(); });
   c2->body()->addWidget(cutterT_);
-  lay->addWidget(c2);
+  lay->insertWidget(lay->indexOf(prevCard_) + 1, c2);  // logo abaixo do cartão Prévia
 
   // 4. diagnóstico + aplicar
   auto* c3 = new Card("Diagnóstico e corte", "check");

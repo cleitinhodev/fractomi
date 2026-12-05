@@ -2050,6 +2050,9 @@ bool MainWindow::autotest(const QString& dir) {
     L.check(t->editCard_->isVisible() && t->bulge_->isVisible(), "Editar prévia abre as opções (bojo, tampa, profundidade, folga…)");
     vp_->cam.setTargetDist(vec3(0, -40, 66), 70);
     idle(150);
+    pump(60);
+    panelScroll_->verticalScrollBar()->setValue(t->prevCard_->mapTo(panelScroll_->widget(), QPoint(0, 0)).y() - 6);
+    idle(120);
     shot("v16_previa_manual");
     // arrastar um ponto: só as linhas mudam
     {
@@ -2062,6 +2065,9 @@ bool MainWindow::autotest(const QString& dir) {
     L.check(t->previewComputes() == c1 && !t->computing_ && t->previewStale() && !t->overrideGpu(0) && t->diag_->text().contains("desatualizada") &&
                 t->prevBtn_->text().contains("Atualizar"),
             QString("mover um ponto não recalcula (cálculos: %1) — prévia marcada como desatualizada").arg(t->previewComputes()));
+    pump(60);
+    panelScroll_->verticalScrollBar()->setValue(t->prevCard_->mapTo(panelScroll_->widget(), QPoint(0, 0)).y() - 6);
+    idle(120);
     shot("v16_previa_desatualizada");
     t->bulge_->setValue(40, false);
     pump(400);

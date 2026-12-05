@@ -310,7 +310,7 @@ class ContourTool : public Tool {
   // interface
   QPushButton *prevBtn_ = nullptr, *prevBtn2_ = nullptr, *editBtn_ = nullptr, *editBtn2_ = nullptr, *cancelPrevBtn_ = nullptr;
   QLabel* prevInfo_ = nullptr;
-  QWidget *prevProg_ = nullptr, *editCard_ = nullptr;
+  QWidget *prevProg_ = nullptr, *editCard_ = nullptr, *prevCard_ = nullptr;
   Toggle* autoT_ = nullptr;
   QWidget* bar_ = nullptr;
   QPushButton *closeBtn_ = nullptr, *cutBtn_ = nullptr, *lineBtn_ = nullptr, *cutBtn2_ = nullptr;

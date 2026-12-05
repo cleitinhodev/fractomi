@@ -106,9 +106,10 @@ void Viewport::layoutOverlays() {
     for (QAbstractButton* b : btns)
       if (b->property("fullText").isValid() && b->text().isEmpty()) b->setText(b->property("fullText").toString());
     bottomBar_->adjustSize();
-    if (bottomBar_->width() > width() - 16) {
+    // 1º encolhe os botões secundários; os marcados com "keepText" (Prévia, Recortar…) só se ainda não couber
+    for (int pass = 0; pass < 2 && bottomBar_->width() > width() - 16; ++pass) {
       for (QAbstractButton* b : btns)
-        if (!b->icon().isNull() && !b->text().isEmpty()) {
+        if (!b->icon().isNull() && !b->text().isEmpty() && (pass == 1 || !b->property("keepText").toBool())) {
           b->setProperty("fullText", b->text());
           if (b->toolTip().isEmpty() || b->property("autoTip").toBool()) {
             b->setToolTip(b->text());
