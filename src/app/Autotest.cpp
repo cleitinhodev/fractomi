@@ -1158,6 +1158,178 @@ bool MainWindow::autotest(const QString& dir) {
     }
   }
 
+  // 14. v2.0.0 — barra da esquerda encolhível (só ícones) e borda arrastável do painel da direita
+  {
+    L.line("== 14. v2.0.0: barra encolhível e painel redimensionável");
+    fresh();
+    setTool("select");
+    const QStringList keys = [&] { QStringList k; for (auto& [key, b] : toolBtns_) k << key; return k; }();
+    const int scrW = screen() ? screen()->availableGeometry().width() : 1920;
+    const int w0 = width();
+    // painel da direita: nada passa da largura visível, sem rolagem horizontal
+    auto panelOk = [&](QString& why) {
+      QScrollArea* sa = panelScroll_;
+      int vw = sa->viewport()->width();
+      QWidget* pg = tool_->panel();
+      int over = 0;
+      for (QWidget* w : pg->findChildren<QWidget*>())
+        if (w->isVisibleTo(pg) && w->width() > 0) {
+          QPoint tr = w->mapTo(pg, QPoint(w->width(), 0));
+          if (tr.x() > pg->width() + 1) ++over;
+        }
+      bool noH = !sa->horizontalScrollBar()->isVisible();
+      bool fit = pg->width() <= vw && sa->widget()->width() <= vw;
+      why = QString("%1: viewport %2 · página %3 · fora %4").arg(tool_->key()).arg(vw).arg(pg->width()).arg(over);
+      return noH && fit && over == 0;
+    };
+    auto dragHandle = [&](int dx) {
+      QWidget* hd = mainSplit_->handle(1);
+      QPoint g0 = hd->mapToGlobal(hd->rect().center());
+      mouse(hd, QEvent::MouseButtonPress, hd->mapFromGlobal(g0), Qt::LeftButton, Qt::LeftButton);
+      int steps = 8;
+      for (int k = 1; k <= steps; ++k) mouse(hd, QEvent::MouseMove, hd->mapFromGlobal(g0 + QPoint(dx * k / steps, 0)), Qt::NoButton, Qt::LeftButton);
+      mouse(hd, QEvent::MouseButtonRelease, hd->mapFromGlobal(g0 + QPoint(dx, 0)), Qt::LeftButton, Qt::NoButton);
+      pump(250);
+    };
+    // a) largura padrão, borda arrastável, limites, duplo clique, valor salvo
+    resetPanelWidth();
+    pump(200);
+    int r0 = rightBar_->width();
+    int v0 = vp_->width();
+    L.check(std::abs(r0 - 344) <= 2, QString("painel da direita começa com 344 px (%1)").arg(r0));
+    L.check(mainSplit_->handle(1)->isVisible() && mainSplit_->handle(1)->width() >= 4, "borda entre a vista e o painel da direita existe e é arrastável");
+    dragHandle(-170);
+    int r1 = rightBar_->width();
+    L.check(r1 >= r0 + 150 && r1 <= r0 + 190 && QSettings().value("ui/rightPanelWidth").toInt() == r1 && vp_->width() <= v0 - 150,
+            QString("arrastar a borda para a esquerda alarga o painel: %1 → %2 px, vista %3 → %4, largura salva").arg(r0).arg(r1).arg(v0).arg(vp_->width()));
+    dragHandle(-900);
+    L.check(rightBar_->width() <= 760 && rightBar_->width() >= 700, QString("não passa do máximo de 760 px (%1)").arg(rightBar_->width()));
+    dragHandle(+1500);
+    L.check(rightBar_->width() >= 300 && rightBar_->width() <= 304, QString("não passa do mínimo de 300 px (%1)").arg(rightBar_->width()));
+    L.check(width() == w0 && minimumSizeHint().width() <= scrW, QString("a janela não muda de tamanho com o painel (%1 → %2 px; mínima %3, tela %4)").arg(w0).arg(width()).arg(minimumSizeHint().width()).arg(scrW));
+    // b) em todas as ferramentas: sem corte e sem rolagem horizontal, nas larguras mínima, padrão e larga
+    for (int target : {300, 344, 620}) {
+      resetPanelWidth();
+      pump(120);
+      int cur = rightBar_->width();
+      dragHandle(cur - target);
+      bool all = true;
+      QStringList bad;
+      int maxMin = 0;
+      for (const QString& k : keys) {
+        setTool(k);
+        pump(60);
+        QString why;
+        if (!panelOk(why)) { all = false; bad << why; }
+        maxMin = std::max(maxMin, minimumSizeHint().width());
+      }
+      L.check(all && width() == w0 && maxMin <= scrW,
+              QString("painel com %1 px: %2 ferramentas sem corte nem rolagem horizontal, janela estável (mín. %3)%4")
+                  .arg(rightBar_->width()).arg(keys.size()).arg(maxMin).arg(bad.isEmpty() ? QString() : " — " + bad.join("; ")));
+    }
+    // c) dicas da barra de status não aumentam a largura mínima da janela
+    {
+      int hmin = static_cast<HintsBar*>(hintsBox_)->minimumSizeHint().width();
+      int worst = 0;
+      for (const QString& k : keys) { setTool(k); pump(30); worst = std::max(worst, minimumSizeHint().width()); }
+      L.check(hmin == 0 && worst <= scrW, QString("dicas da barra de status: largura mínima 0 (%1) e janela ≤ tela (%2 ≤ %3)").arg(hmin).arg(worst).arg(scrW));
+    }
+    // d) duplo clique na borda volta ao padrão
+    dragHandle(-120);
+    {
+      QWidget* hd = mainSplit_->handle(1);
+      QMouseEvent dc(QEvent::MouseButtonDblClick, QPointF(hd->width() / 2.0, hd->height() / 2.0), hd->mapToGlobal(QPointF(hd->width() / 2.0, hd->height() / 2.0)), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+      QApplication::sendEvent(hd, &dc);
+      pump(200);
+    }
+    L.check(std::abs(rightBar_->width() - 344) <= 2 && QSettings().value("ui/rightPanelWidth").toInt() == 344,
+            QString("duplo clique na borda volta aos 344 px (%1)").arg(rightBar_->width()));
+    // captura: painel alargado, na ferramenta Cortes por plano com texto longo
+    setTool("plane");
+    fresh();
+    setTool("plane");
+    dragHandle(-190);
+    pump(200);
+    shot("v20_painel_largo");
+    resetPanelWidth();
+    pump(150);
+
+    // e) barra da esquerda: encolher / expandir
+    QSettings().setValue("ui/leftCollapsed", false);
+    setLeftCollapsed(false);
+    pump(150);
+    int lw0 = leftBar_->width();
+    int vw0 = vp_->width();
+    L.check(lw0 == 212 && !leftCollapsed_ && collapseBtn_ && collapseBtn_->isVisible(), QString("barra expandida com 212 px e botão de encolher visível (%1)").arg(lw0));
+    bool textOk = true;
+    for (auto& [k, b] : toolBtns_) textOk &= b->toolButtonStyle() == Qt::ToolButtonTextBesideIcon && !b->text().trimmed().isEmpty();
+    L.check(textOk, "expandida: todos os botões mostram ícone + nome");
+    setTool("circle");
+    pump(150);
+    collapseBtn_->click();
+    pump(300);
+    int lw1 = leftBar_->width();
+    bool iconsOnly = true, tipsOk = true, inside = true, visible = true;
+    for (auto& [k, b] : toolBtns_) {
+      iconsOnly &= b->toolButtonStyle() == Qt::ToolButtonIconOnly;
+      QString title = toolByKey(k)->title();
+      tipsOk &= b->toolTip().contains(title);
+      QRect r(b->mapTo(leftBar_, QPoint(0, 0)), b->size());
+      inside &= leftBar_->rect().contains(r);
+      visible &= b->isVisible() && !b->icon().isNull();
+    }
+    iconsOnly &= helpBtn_->toolButtonStyle() == Qt::ToolButtonIconOnly && helpBtn_->toolTip().contains("Ajuda");
+    L.check(leftCollapsed_ && lw1 == 58 && iconsOnly && visible, QString("encolhida: barra com 58 px, só ícones (%1 px, ícones %2)").arg(lw1).arg(iconsOnly));
+    L.check(tipsOk && inside, QString("encolhida: cada botão tem dica com o nome da ferramenta (%1) e cabe na barra (%2)").arg(tipsOk).arg(inside));
+    L.check(vp_->width() >= vw0 + 140 && QSettings().value("ui/leftCollapsed").toBool(),
+            QString("a vista ganha o espaço (%1 → %2 px) e o estado fica salvo").arg(vw0).arg(vp_->width()));
+    {
+      auto* hl = toolHighlight();
+      pump(400);
+      QRectF want = hl ? hl->targetRect() : QRectF();
+      QRectF btn(toolBtns_["circle"]->geometry());
+      L.check(hl && toolBtns_["circle"]->isChecked() && std::abs(want.center().y() - btn.center().y()) < 2 && hl->current().intersects(btn) && hl->current().right() <= leftBar_->width() + 1,
+              "encolhida: o destaque animado acompanha a ferramenta ativa dentro da barra estreita");
+    }
+    // trocar de ferramenta clicando num ícone da barra encolhida
+    toolBtns_["plane"]->click();
+    pump(400);
+    {
+      auto* hl = toolHighlight();
+      QRectF btn(toolBtns_["plane"]->geometry());
+      L.check(tool_->key() == "plane" && hl && hl->current().intersects(btn) && std::abs(hl->current().center().y() - btn.center().y()) < 3,
+              "encolhida: clicar num ícone troca de ferramenta e o destaque vai até ele");
+    }
+    shot("v20_barra_encolhida");
+    // o painel da direita continua redimensionável com a barra encolhida
+    {
+      int a = rightBar_->width();
+      dragHandle(-100);
+      L.check(rightBar_->width() >= a + 90, QString("encolhida: a borda do painel da direita continua arrastando (%1 → %2)").arg(a).arg(rightBar_->width()));
+      resetPanelWidth();
+    }
+    // o estado salvo é restaurado na próxima abertura
+    setLeftCollapsed(false, false);
+    pump(100);
+    restoreLeftState();
+    pump(200);
+    L.check(leftCollapsed_ && leftBar_->width() == 58, "estado encolhido salvo é restaurado ao abrir");
+    // expandir de novo
+    collapseBtn_->click();
+    pump(300);
+    bool backText = true;
+    for (auto& [k, b] : toolBtns_) backText &= b->toolButtonStyle() == Qt::ToolButtonTextBesideIcon;
+    L.check(!leftCollapsed_ && leftBar_->width() == 212 && backText && !QSettings().value("ui/leftCollapsed").toBool() && vp_->width() <= vw0 + 2 && vp_->width() >= vw0 - 2,
+            QString("expandir de novo volta a 212 px com os nomes (%1 px; vista %2)").arg(leftBar_->width()).arg(vp_->width()));
+    {
+      QString title;
+      for (QLabel* l : leftBar_->findChildren<QLabel*>("section")) title += l->text() + "|";
+      L.check(title.contains("CORTES") && title.contains("MONTAGEM") && title.contains("ANÁLISE"), "expandida: os títulos dos grupos voltam (" + title + ")");
+    }
+    setTool("select");
+    fresh();
+  }
+
   // 11. desempenho de desenho com malha grande
   {
     fresh();

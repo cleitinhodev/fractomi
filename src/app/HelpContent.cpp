@@ -49,10 +49,18 @@ como pino solto ou livres numa peça só.</li>
 <h3>Barra da esquerda — ferramentas</h3>
 <p>Agrupadas em <b>Seleção</b>, <b>Cortes</b>, <b>Montagem</b>, <b>Modelagem</b> e <b>Análise</b>. Passe o mouse para ver o
 atalho e uma dica. <b>Esc</b> sempre volta para Selecionar.</p>
+<p><b>Encolher a barra</b>: o botãozinho com a seta (no alto, ao lado de “Seleção”) deixa só os <b>ícones</b> — o nome de cada
+ferramenta aparece na dica ao passar o mouse. Clique de novo para expandir. O estado fica salvo para a próxima vez.</p>
+)" IMG("barra_encolhida", "Barra da esquerda encolhida: só os ícones, com o destaque na ferramenta ativa.") R"(
 <h3>Painel da direita</h3>
 <p>Mostra as opções da ferramenta ativa em <b>cartões</b>. Campos numéricos aceitam digitação (Enter confirma) e
 roda do mouse. Ao trocar de ferramenta o painel <b>volta sempre ao topo</b>. Embaixo fica o painel de <b>Camadas</b>
 (veja a seção Camadas e pastas).</p>
+<p><b>Largura ajustável</b>: arraste a <b>borda</b> entre a vista 3D e o painel da direita para alargar ou estreitar
+(de 300 a 760 px); a largura fica salva para a próxima vez. <b>Duplo clique</b> na borda volta ao tamanho padrão (344 px).
+O conteúdo acompanha a largura: nada fica cortado nem precisa de rolagem lateral, e a barra flutuante de baixo encolhe
+os botões para ícones quando falta espaço.</p>
+)" IMG("painel_largo", "Painel da direita alargado arrastando a borda.") R"(
 <h3>Vista 3D</h3>
 <ul>
 <li><b>Cubo de vista</b> no canto: clique numa face, aresta ou canto para olhar daquela direção.</li>

@@ -85,3 +85,13 @@ Regras: trabalhar só neste branch; não mexer em main, v1.1.0, tags/releases ex
 - [x] Pacote `Fractomi-1.2.0-Windows-x64.zip` + SHA256SUMS.txt; branch `v1.2.0` publicado; pre-release v1.2.0 (v1.0.0 continua Latest)
 - Limites conhecidos: faces do modo de edição não vão para o projeto (recalculadas ao abrir: faces coplanares vizinhas se juntam);
   extrudar só faces; modo de edição até 400 mil triângulos; autointerseções até 3 milhões de triângulos (sob demanda).
+
+## v2.0.0 (branch `v2.0.0`, a partir de `v1.2.0` = 273884c, dez/2026) — base estável
+Decisão do usuário: esquecer 1.3.0–1.6.0 (prévias/contornos) e voltar à 1.2.0, que cortou melhor. Só duas peças portadas:
+- [x] Barra da esquerda encolhível (da v1.6.0): botão chevron ao lado de "Seleção", só ícones + dicas, estado salvo (`ui/leftCollapsed`), destaque acompanha.
+- [x] Borda arrastável do painel da direita (da v1.5.0, só o lado direito; esquerda continua fixa): QSplitter vista|painel, 300–760 px,
+      salvo em `ui/rightPanelWidth`, duplo clique = 344; barra flutuante de baixo encolhe para ícones se faltar espaço.
+- [x] Correção de estouro: `HintsBar` (dicas da barra de status com largura mínima 0) — a 1.2.0 tinha o mesmo QWidget simples.
+- [x] Ajuda (interface), README, LEIA-ME, versão 2.0.0 (CMake → exe/Sobre/pacote). Sem mudanças no núcleo nem nas ferramentas.
+- [x] Autoteste seção 14 (22 verificações novas). Linux: núcleo 230 ok, interface 101 ok / 0 falhas. Wine: idem. Abre normal no wine.
+- [x] Pacote `Fractomi-2.0.0-Windows-x64.zip` + SHA256SUMS.txt em /workspace/fractomi-entrega/v2.0.0. WIP abandonado da v1.7.0 guardado em `git stash` (não publicado).

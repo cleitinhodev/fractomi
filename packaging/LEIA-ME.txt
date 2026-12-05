@@ -1,4 +1,4 @@
-FRACTOMI 1.2.0 — corte, encaixes e preparo de modelos 3D para impressão
+FRACTOMI 2.0.0 — corte, encaixes e preparo de modelos 3D para impressão
 =======================================================================
 Desenvolvido por: CleitinhoDEV
 Site: https://www.bugzinho.com/   ·   Apoie: https://www.bugzinho.com/donate
@@ -41,6 +41,13 @@ FERRAMENTAS (atalho)
   Tab  Modo de edição — veja MODO DE EDIÇÃO abaixo.
   T  Medir — distância entre dois pontos e dimensões da peça.
   Esc volta para Selecionar. Ctrl+Z / Ctrl+Shift+Z desfazem/refazem (60 passos).
+
+BARRAS DA TELA (novo na 2.0.0)
+  Barra da esquerda: o botãozinho com a seta (ao lado de "Seleção") deixa só os
+  ícones; o nome de cada ferramenta aparece na dica. Clique de novo para expandir.
+  Painel da direita: arraste a borda entre a vista 3D e o painel para alargar ou
+  estreitar (300 a 760 px); duplo clique na borda volta ao padrão (344 px).
+  O estado das duas barras fica salvo para a próxima vez.
 
 PROJETOS E CAMADAS (novo na 1.1.0)
   Ctrl+S salva o projeto (.fractomi) com tudo: peças, cores, camadas, pastas,

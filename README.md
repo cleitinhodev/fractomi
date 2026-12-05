@@ -48,16 +48,29 @@ para booleanas robustas e garante que **toda peça cortada sai estanque** (fecha
 
 | Sistema | Arquivo | Como usar |
 |---|---|---|
-| **Windows 10/11 (x64)** | [`Fractomi-1.0.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v1.0.0/Fractomi-1.0.0-Windows-x64.zip) | Extraia a pasta e abra **`Fractomi.exe`**. Não precisa instalar. |
+| **Windows 10/11 (x64)** | [`Fractomi-2.0.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v2.0.0/Fractomi-2.0.0-Windows-x64.zip) | Extraia a pasta e abra **`Fractomi.exe`**. Não precisa instalar. |
 | **Linux (x64)** | [`Fractomi-1.0.0-Linux-x64.tar.gz`](https://github.com/cleitinhodev/fractomi/releases/download/v1.0.0/Fractomi-1.0.0-Linux-x64.tar.gz) | Usa o Qt 6.8+ do sistema (Debian 13, Ubuntu 25.04+). Veja `LEIA-ME-LINUX.txt`. |
 
 Todas as versões: **[Releases](https://github.com/cleitinhodev/fractomi/releases)**.
 
-> 🧪 **Versão de teste 1.2.0** (pré-lançamento): [`Fractomi-1.2.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v1.2.0/Fractomi-1.2.0-Windows-x64.zip)
-> — formas prontas (Shift+A), modo de edição (Tab), limpeza interna e saúde da malha. Veja [Novidades da 1.2.0](#-novidades-da-120).
->
-> 🧪 **Versão de teste 1.1.0** (pré-lançamento): [`Fractomi-1.1.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v1.1.0/Fractomi-1.1.0-Windows-x64.zip)
-> — projetos `.fractomi`, camadas com pastas e bloqueio, exportação em lote. Veja [Novidades da 1.1.0](#-novidades-da-110).
+> ✅ **Fractomi 2.0.0 é a versão estável principal.** Ela parte da 1.2.0 (formas prontas, modo de edição, limpeza interna e saúde
+> da malha) e acrescenta a barra da esquerda encolhível e o painel da direita redimensionável — veja
+> [Novidades da 2.0.0](#-novidades-da-200). O Linux continua na 1.0.0 por enquanto.
+
+## 🆕 Novidades da 2.0.0
+
+A 2.0.0 é a **1.2.0** (tudo abaixo continua valendo) com duas melhorias de interface:
+
+- **Barra de ferramentas encolhível**: o botãozinho com a seta, ao lado de “Seleção”, deixa a barra da esquerda **só com os ícones**
+  (o nome de cada ferramenta aparece na dica); clique de novo para expandir. O estado fica salvo e o destaque animado acompanha a
+  ferramenta ativa.
+- **Painel da direita redimensionável**: arraste a **borda** entre a vista 3D e o painel (300 a 760 px); a largura fica salva e o
+  **duplo clique** na borda volta ao padrão. O conteúdo acompanha a largura, sem cortes nem rolagem lateral, e as **dicas da barra
+  de status** não alargam mais a janela.
+
+| | |
+|---|---|
+| ![Barra encolhida](docs/images/barra-encolhida.png) <br> **Barra da esquerda só com ícones** | ![Painel largo](docs/images/painel-largo.png) <br> **Painel da direita alargado arrastando a borda** |
 
 ## 🆕 Novidades da 1.2.0
 
@@ -314,7 +327,7 @@ Dentro do programa, clique no **♥** no canto superior direito.
 (pins and holes with proper clearance, paired, free or loose-pin), run **boolean** operations, **sculpt**,
 **check & repair** meshes, measure and **export** (STL/OBJ/PLY/3MF/GLB). Version 1.1.0 (pre-release) added `.fractomi`
 project files, a layer tree with folders, drag & drop and locking, and batch export (one file per layer, with subfolders).
-Version 1.2.0 (pre-release) adds Blender-like primitives (Shift+A, with an "adjust last operation" panel), an edit mode (Tab) for
+Version 2.0.0 (the stable base, built on 1.2.0) adds a collapsible icon-only tool bar and a right panel whose border you can drag to resize it. Version 1.2.0 added Blender-like primitives (Shift+A, with an "adjust last operation" panel), an edit mode (Tab) for
 vertices/edges/faces with extrude, subdivide, knife, dissolve and merge, an interior cleanup that removes hidden leftovers inside
 models, and mesh-health warnings with one-click "close mesh automatically", also offered when exporting. Every cut part comes out watertight.
 It is written in C++20 with Qt 6/OpenGL and the Manifold geometry kernel. The UI and the built-in

@@ -114,6 +114,37 @@ static QWidget* hintChip(const MouseHint& h) {
   return w;
 }
 
+// barra de dicas: largura mínima 0; mostra as dicas na ordem até onde couberem
+void HintsBar::fit() {
+  auto* l = layout();
+  if (!l) return;
+  int x = 0, avail = width();
+  for (int i = 0; i < l->count(); ++i) {
+    QWidget* w = l->itemAt(i)->widget();
+    if (!w) { x += l->itemAt(i)->sizeHint().width(); continue; }
+    int hw = w->sizeHint().width() + l->spacing();
+    bool fits = x + hw <= avail + l->spacing();
+    if (w->isHidden() == fits) w->setVisible(fits);
+    x += hw;
+  }
+}
+QSize HintsBar::sizeHint() const {
+  auto* l = layout();
+  int w = 0, h = 20;
+  if (l)
+    for (int i = 0; i < l->count(); ++i) {
+      QSize s = l->itemAt(i)->widget() ? l->itemAt(i)->widget()->sizeHint() : l->itemAt(i)->sizeHint();
+      w += s.width() + l->spacing();
+      h = std::max(h, s.height());
+    }
+  return {w, h};
+}
+QSize HintsBar::minimumSizeHint() const { return {0, sizeHint().height()}; }
+void HintsBar::resizeEvent(QResizeEvent* e) {
+  QWidget::resizeEvent(e);
+  fit();
+}
+
 static QList<MouseHint> navHints(NavPreset p) {
   switch (p) {
     case NavPreset::Blender: return {{"MMB", "Girar"}, {"Shift+MMB", "Mover vista"}, {"WHEEL", "Zoom"}};
@@ -143,11 +174,46 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   v->setSpacing(0);
   v->addWidget(buildTopBar());
   v->addWidget(new neon::Line);  // linha neon animada sob a barra superior
+  // barra da esquerda (largura fixa; encolhe para só ícones) | vista | painel da direita (borda arrastável, largura salva)
   auto* mid = new QHBoxLayout;
   mid->setSpacing(0);
-  mid->addWidget(buildLeftBar());
-  mid->addWidget(vp_, 1);
-  mid->addWidget(buildRightBar());
+  leftBar_ = buildLeftBar();
+  rightBar_ = buildRightBar();
+  mid->addWidget(leftBar_);
+  mainSplit_ = new QSplitter(Qt::Horizontal);
+  mainSplit_->setObjectName("mainSplit");
+  mainSplit_->setHandleWidth(5);
+  mainSplit_->setChildrenCollapsible(false);
+  mainSplit_->setStyleSheet("QSplitter#mainSplit::handle{background:#1b1f27;}"
+                            "QSplitter#mainSplit::handle:hover{background:#7c5cff;}");
+  mainSplit_->addWidget(vp_);
+  mainSplit_->addWidget(rightBar_);
+  mainSplit_->setStretchFactor(0, 1);
+  mainSplit_->setStretchFactor(1, 0);
+  mainSplit_->handle(1)->setToolTip("Arraste para mudar a largura do painel (duplo clique: largura padrão)");
+  {
+    QSettings st;
+    int rw = std::clamp(st.value("ui/rightPanelWidth", 344).toInt(), rightBar_->minimumWidth(), rightBar_->maximumWidth());
+    mainSplit_->setSizes({std::max(400, width() - 212 - rw), rw});
+  }
+  connect(mainSplit_, &QSplitter::splitterMoved, this, [this] {
+    auto sz = mainSplit_->sizes();
+    if (sz.size() != 2) return;
+    QSettings().setValue("ui/rightPanelWidth", sz[1]);
+  });
+  // duplo clique na borda volta à largura padrão
+  struct HandleReset : QObject {
+    MainWindow* w;
+    explicit HandleReset(MainWindow* ww) : QObject(ww), w(ww) {}
+    bool eventFilter(QObject*, QEvent* e) override {
+      if (e->type() != QEvent::MouseButtonDblClick) return false;
+      w->resetPanelWidth();
+      return true;
+    }
+  };
+  mainSplit_->handle(1)->installEventFilter(new HandleReset(this));
+  mid->addWidget(mainSplit_, 1);
+  restoreLeftState();
   v->addLayout(mid, 1);
   v->addWidget(buildStatusBar());
   setCentralWidget(root);
@@ -348,13 +414,37 @@ QWidget* MainWindow::buildLeftBar() {
   bar->setObjectName("leftbar");
   bar->setFixedWidth(212);
   auto* v = new QVBoxLayout(bar);
+  leftLay_ = v;
   v->setContentsMargins(10, 8, 10, 10);
   v->setSpacing(2);
   auto* grp = new QButtonGroup(bar);
   grp->setExclusive(true);
+  // botão pequeno para encolher a barra (só ícones) e expandir de novo
+  collapseBtn_ = new QToolButton;
+  collapseBtn_->setObjectName("collapseBtn");
+  collapseBtn_->setIcon(theme::icon("chevleft", theme::text2, 16));
+  collapseBtn_->setIconSize(QSize(16, 16));
+  collapseBtn_->setAutoRaise(true);
+  collapseBtn_->setCursor(Qt::PointingHandCursor);
+  collapseBtn_->setFixedSize(26, 22);
+  collapseBtn_->setToolTip("Encolher a barra de ferramentas (só ícones)");
+  connect(collapseBtn_, &QToolButton::clicked, this, [this] { setLeftCollapsed(!leftCollapsed_); });
+  bool firstSection = true;
   auto section = [&](const QString& t) {
     auto* l = new QLabel(t.toUpper());
     l->setObjectName("section");
+    leftSections_.push_back(l);
+    if (firstSection) {  // a 1ª seção divide a linha com o botão de encolher
+      firstSection = false;
+      auto* row = new QWidget;
+      auto* h = new QHBoxLayout(row);
+      h->setContentsMargins(0, 0, 0, 0);
+      h->setSpacing(0);
+      h->addWidget(l, 1);
+      h->addWidget(collapseBtn_, 0, Qt::AlignBottom);
+      v->addWidget(row);
+      return;
+    }
     v->addWidget(l);
   };
   auto add = [&](const QString& key) {
@@ -393,6 +483,8 @@ QWidget* MainWindow::buildLeftBar() {
   add("measure");
   v->addStretch();
   auto* help = new QToolButton;
+  helpBtn_ = help;
+  help->setToolTip("<b>Ajuda e atalhos</b> <span style='color:#9aa3b2'>(F1)</span>");
   help->setObjectName("tool");
   help->setText("  Ajuda e atalhos");
   help->setIcon(theme::icon("help", theme::text2, 18));
@@ -425,7 +517,8 @@ QWidget* MainWindow::buildLeftBar() {
 QWidget* MainWindow::buildRightBar() {
   auto* bar = new QWidget;
   bar->setObjectName("rightbar");
-  bar->setFixedWidth(344);
+  bar->setMinimumWidth(300);
+  bar->setMaximumWidth(760);
   auto* v = new QVBoxLayout(bar);
   v->setContentsMargins(0, 0, 0, 0);
   auto* split = new QSplitter(Qt::Vertical);
@@ -526,10 +619,12 @@ QWidget* MainWindow::buildStatusBar() {
   auto* h = new QHBoxLayout(bar);
   h->setContentsMargins(12, 0, 12, 0);
   h->setSpacing(10);
-  hintsBox_ = new QWidget;
+  // as dicas nunca aumentam a largura mínima da janela; as que não cabem ficam ocultas
+  hintsBox_ = new HintsBar;
   hintsLay_ = new QHBoxLayout(hintsBox_);
   hintsLay_->setContentsMargins(0, 0, 0, 0);
   hintsLay_->setSpacing(4);
+  hintsLay_->setSizeConstraint(QLayout::SetNoConstraint);
   h->addWidget(hintsBox_);
   statusMsg_ = new QLabel;
   statusMsg_->setStyleSheet("color:#9aa3b2;");
@@ -606,6 +701,49 @@ void MainWindow::updateHints() {
   hintsLay_->addWidget(sep);
   hintsLay_->addSpacing(6);
   for (auto& h : navHints(vp_->preset)) hintsLay_->addWidget(hintChip(h));
+  static_cast<HintsBar*>(hintsBox_)->fit();
+}
+
+// barra da esquerda: expandida (ícone + nome) ou encolhida (só ícones, nome na dica); o estado fica salvo
+void MainWindow::setLeftCollapsed(bool c, bool save) {
+  if (!leftBar_) return;
+  leftCollapsed_ = c;
+  const int kNarrow = 58, kWide = 212;
+  for (auto& [key, b] : toolBtns_) {
+    b->setToolButtonStyle(c ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
+    b->setSizePolicy(c ? QSizePolicy::Fixed : QSizePolicy::Expanding, QSizePolicy::Fixed);
+  }
+  if (helpBtn_) {
+    helpBtn_->setToolButtonStyle(c ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
+    helpBtn_->setSizePolicy(c ? QSizePolicy::Fixed : QSizePolicy::Expanding, QSizePolicy::Fixed);
+  }
+  for (QWidget* l : leftSections_) {
+    // encolhida: os títulos viram só um espaço entre os grupos (a linha do 1º título continua para o botão)
+    auto* lab = qobject_cast<QLabel*>(l);
+    if (!lab) continue;
+    if (!lab->property("full").isValid()) lab->setProperty("full", lab->text());
+    lab->setText(c ? QString() : lab->property("full").toString());
+    lab->setFixedHeight(c ? 8 : QWIDGETSIZE_MAX);
+    lab->setMinimumHeight(0);
+  }
+  if (!leftSections_.empty()) leftSections_.front()->setFixedHeight(c ? 22 : QWIDGETSIZE_MAX);
+  if (leftLay_) leftLay_->setContentsMargins(c ? 7 : 10, 8, c ? 7 : 10, 10);
+  collapseBtn_->setIcon(theme::icon(c ? "chevright" : "chevleft", theme::text2, 16));
+  collapseBtn_->setToolTip(c ? "Expandir a barra de ferramentas (mostrar os nomes)" : "Encolher a barra de ferramentas (só ícones)");
+  leftBar_->setFixedWidth(c ? kNarrow : kWide);
+  leftBar_->updateGeometry();
+  if (save) QSettings().setValue("ui/leftCollapsed", c);
+}
+
+void MainWindow::restoreLeftState() { setLeftCollapsed(QSettings().value("ui/leftCollapsed", false).toBool(), false); }
+
+void MainWindow::resetPanelWidth() {
+  auto sz = mainSplit_->sizes();
+  if (sz.size() != 2) return;
+  const int def = 344;
+  int total = sz[0] + sz[1];
+  mainSplit_->setSizes({total - def, def});
+  QSettings().setValue("ui/rightPanelWidth", def);
 }
 
 void MainWindow::keyPressEvent(QKeyEvent* e) {

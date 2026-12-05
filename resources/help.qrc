@@ -23,4 +23,6 @@
   <file alias="limpeza_interna.png">help/limpeza_interna.png</file>
   <file alias="saude_malha.png">help/saude_malha.png</file>
   <file alias="exportar_saude.png">help/exportar_saude.png</file>
+  <file alias="barra_encolhida.png">help/barra_encolhida.png</file>
+  <file alias="painel_largo.png">help/painel_largo.png</file>
 </qresource></RCC>

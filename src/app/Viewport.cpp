@@ -1,6 +1,7 @@
 #include <QOpenGLFunctions>
 #include <QOpenGLContext>
 #include "Viewport.h"
+#include <QAbstractButton>
 #include <QApplication>
 #include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
@@ -100,7 +101,23 @@ void Viewport::layoutOverlays() {
   navBox_->adjustSize();
   navBox_->move(int(cr.center().x() - navBox_->width() / 2.0), int(cr.bottom() + 8));
   if (bottomBar_) {
+    // barra flutuante: se não couber na largura da vista (painel alargado), os botões com ícone ficam só com o ícone
+    const auto btns = bottomBar_->findChildren<QAbstractButton*>();
+    for (QAbstractButton* b : btns)
+      if (b->property("fullText").isValid() && b->text().isEmpty()) b->setText(b->property("fullText").toString());
     bottomBar_->adjustSize();
+    if (bottomBar_->width() > width() - 16) {
+      for (QAbstractButton* b : btns)
+        if (!b->icon().isNull() && !b->text().isEmpty()) {
+          b->setProperty("fullText", b->text());
+          if (b->toolTip().isEmpty() || b->property("autoTip").toBool()) {
+            b->setToolTip(b->text());
+            b->setProperty("autoTip", true);
+          }
+          b->setText(QString());
+        }
+      bottomBar_->adjustSize();
+    }
     bottomBar_->move((width() - bottomBar_->width()) / 2, height() - bottomBar_->height() - 16);
   }
   if (topBanner_ && topBanner_->isVisible()) {

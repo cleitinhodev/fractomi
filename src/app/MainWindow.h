@@ -25,6 +25,18 @@ class Segmented;
 class HelpWindow;
 namespace neon { class Halo; class Progress; }
 
+// barra de dicas da barra de status (largura mínima 0: as dicas que não cabem ficam ocultas)
+class HintsBar : public QWidget {
+ public:
+  using QWidget::QWidget;
+  void fit();
+  QSize sizeHint() const override;
+  QSize minimumSizeHint() const override;
+
+ protected:
+  void resizeEvent(QResizeEvent* e) override;
+};
+
 class MainWindow : public QMainWindow {
   Q_OBJECT
  public:
@@ -113,6 +125,10 @@ class MainWindow : public QMainWindow {
   void applyTreeLayout();               // lê a árvore (depois de arrastar) e aplica no documento
   int groupSelection();                 // cria pasta com a seleção (Ctrl+G); devolve o id
   QScrollArea* panelScroll() const { return panelScroll_; }
+  void resetPanelWidth();                           // painel da direita volta a 344 px
+  void setLeftCollapsed(bool c, bool save = true);  // barra de ferramentas só com ícones
+  bool leftCollapsed() const { return leftCollapsed_; }
+  void restoreLeftState();
   void resetPanelScroll();
   neon::Halo* toolHighlight() const { return toolHalo_; }
 
@@ -145,6 +161,13 @@ class MainWindow : public QMainWindow {
   QScrollArea* panelScroll_ = nullptr;
   QWidget* hintsBox_;
   QHBoxLayout* hintsLay_;
+  class QSplitter* mainSplit_ = nullptr;  // vista | painel da direita (borda arrastável)
+  QWidget *leftBar_ = nullptr, *rightBar_ = nullptr;
+  class QToolButton* collapseBtn_ = nullptr;
+  class QToolButton* helpBtn_ = nullptr;
+  std::vector<QWidget*> leftSections_;
+  class QVBoxLayout* leftLay_ = nullptr;
+  bool leftCollapsed_ = false;
   QLabel *statusMsg_, *statusStats_;
   neon::Progress* progress_;
   neon::Halo *toolHalo_ = nullptr, *hoverHalo_ = nullptr;
