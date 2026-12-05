@@ -53,11 +53,35 @@ para booleanas robustas e garante que **toda peça cortada sai estanque** (fecha
 
 Todas as versões: **[Releases](https://github.com/cleitinhodev/fractomi/releases)**.
 
+> 🧪 **Versão de teste 1.3.0** (pré-lançamento): [`Fractomi-1.3.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v1.3.0/Fractomi-1.3.0-Windows-x64.zip)
+> — contorno/laço com **prévia editável**: segue a superfície, bojo, molde com alças, profundidade, linha como faca. Veja [Novidades da 1.3.0](#-novidades-da-130).
+>
 > 🧪 **Versão de teste 1.2.0** (pré-lançamento): [`Fractomi-1.2.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v1.2.0/Fractomi-1.2.0-Windows-x64.zip)
 > — formas prontas (Shift+A), modo de edição (Tab), limpeza interna e saúde da malha. Veja [Novidades da 1.2.0](#-novidades-da-120).
 >
 > 🧪 **Versão de teste 1.1.0** (pré-lançamento): [`Fractomi-1.1.0-Windows-x64.zip`](https://github.com/cleitinhodev/fractomi/releases/download/v1.1.0/Fractomi-1.1.0-Windows-x64.zip)
 > — projetos `.fractomi`, camadas com pastas e bloqueio, exportação em lote. Veja [Novidades da 1.1.0](#-novidades-da-110).
+
+## 🆕 Novidades da 1.3.0
+
+- **Contorno com prévia editável**: ao fechar o laço (ou terminar uma linha) o corte não acontece na hora — aparece a
+  **prévia** com o recorte em laranja, o resto na cor da peça e a superfície de corte translúcida. **Recortar** (Enter)
+  aplica exatamente a prévia; **Esc** descarta.
+- **Caminho que segue a superfície** entre os pontos (não corta mais em linha reta por dentro da peça), o modo **Reto**
+  antigo continua disponível, e o **Molde**: curva suave com **alças arrastáveis**, ponto **canto vivo / suave**, suavização.
+- **Forma do recorte**: tampa **plana**, **abaulada** (Curvatura/Bojo para fora ou para dentro) ou **seguindo os pontos**;
+  **Atravessar** a peça toda ou cortar **até uma profundidade** (rebaixo, fundo arredondado); **deslocar** (crescer/encolher),
+  **folga entre partes**, **inverter lado** e **o que manter** (as duas, só o recorte, só o resto).
+- **Laços tortos também cortam**: cantos agudos, pontos irregulares e laços cruzados são **desembaraçados automaticamente**;
+  se mesmo assim não der, o **Diagnóstico** e uma dica na vista dizem **por que** e **o que fazer**, com o trecho em vermelho.
+- **Linha aberta como faca curva** (Shift+Enter), **encaixe em vértices/arestas**, **espelhar** o contorno (X/Y/Z),
+  **desfazer/refazer** dentro da edição (Ctrl+Z), **salvar/abrir contorno** (.json), duplo clique para inserir pontos e teclas
+  de atalho (W, D, N, I, [ ], X, E).
+
+| | |
+|---|---|
+| ![Prévia do contorno](docs/images/contorno-previa.png) <br> **Laço irregular: prévia antes de recortar** | ![Molde](docs/images/contorno-molde.png) <br> **Molde com alças** |
+| ![Profundidade](docs/images/contorno-profundidade.png) <br> **Até profundidade (rebaixo)** | ![Linha](docs/images/contorno-linha.png) <br> **Linha aberta como faca** |
 
 ## 🆕 Novidades da 1.2.0
 
@@ -102,7 +126,7 @@ Todas as versões: **[Releases](https://github.com/cleitinhodev/fractomi/release
 
 - **Corte por plano** reto ou **curvado (arco)**, com gizmo, alça de rotação e prévia ao vivo.
 - **Corte circular / furo** (cilindro passante ou cego) em qualquer face.
-- **Contorno na superfície**: desenhe um laço sobre o modelo e separe exatamente aquela região (ex.: um braço).
+- **Contorno na superfície**: desenhe um laço sobre o modelo e separe exatamente aquela região (ex.: um braço), com prévia editável (bojo, molde, profundidade) antes de recortar.
 - **Pincel de recorte**: pinte a área que vira uma peça nova.
 - **Encaixes editáveis**: cilindro, quadrado, hexágono, cônico e esfera; modo **Par** (pino numa peça + furo com folga na outra),
   **Livre** (unir / furar / peça separada) e **pino solto** (furos nas duas peças + pino avulso).
@@ -154,7 +178,7 @@ Todas as versões: **[Releases](https://github.com/cleitinhodev/fractomi/release
 | Selecionar e mover | `V` | Selecionar peças, mover/girar/escalar com gizmo ou G/R/S, valores exatos no painel. |
 | Corte por plano | `P` | Dividir a peça por um plano; opção **curvar** transforma o corte num arco. Tampas fechadas automaticamente. |
 | Corte circular / furo | `C` | Furo cilíndrico passante ou com profundidade, ou recortar um disco/cilindro como peça nova. |
-| Contorno na superfície | `L` | Clique pontos sobre o modelo formando um laço fechado; a região vira uma peça separada e estanque. |
+| Contorno na superfície | `L` | Clique pontos sobre o modelo formando um laço fechado (ou uma linha); ajuste a prévia e Recortar: a região vira uma peça separada e estanque. |
 | Pincel de recorte | `B` | Pinte a superfície (Ctrl apaga); a área pintada é separada como nova peça. |
 | Encaixes | `J` | Pinos e furos editáveis com 5 formatos; modos Par, Livre e pino solto; folga configurável. |
 | Booleanas | `O` | União, diferença e interseção entre duas ou mais peças. |
@@ -316,9 +340,12 @@ Dentro do programa, clique no **♥** no canto superior direito.
 project files, a layer tree with folders, drag & drop and locking, and batch export (one file per layer, with subfolders).
 Version 1.2.0 (pre-release) adds Blender-like primitives (Shift+A, with an "adjust last operation" panel), an edit mode (Tab) for
 vertices/edges/faces with extrude, subdivide, knife, dissolve and merge, an interior cleanup that removes hidden leftovers inside
-models, and mesh-health warnings with one-click "close mesh automatically", also offered when exporting. Every cut part comes out watertight.
+models, and mesh-health warnings with one-click "close mesh automatically", also offered when exporting. Version 1.3.0 (pre-release) turns the
+surface contour/lasso into an editable cut: the path follows the surface, closing the loop shows a live preview (domed/flat/follow-points cap,
+bulge, through-all or to-depth, offset, kerf, side to keep, editable spline with handles, mirror, snap, save/load, in-session undo), sharp or
+self-crossing loops are untangled automatically, and failures explain why with a hint. Every cut part comes out watertight.
 It is written in C++20 with Qt 6/OpenGL and the Manifold geometry kernel. The UI and the built-in
-tutorial (F1, searchable, 27 sections) are in Portuguese; the neon animated look can be turned off in Preferences.
+tutorial (F1, searchable, 28 sections) are in Portuguese; the neon animated look can be turned off in Preferences.
 
 - **Download:** see [Releases](https://github.com/cleitinhodev/fractomi/releases) — Windows x64 zip (portable) and Linux x64 tar.gz.
 - **Build:** `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && ninja -C build` (Qt 6.5+, C++20). See [Compilar](#-compilar).

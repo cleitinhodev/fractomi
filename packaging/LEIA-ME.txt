@@ -1,4 +1,4 @@
-FRACTOMI 1.2.0 — corte, encaixes e preparo de modelos 3D para impressão
+FRACTOMI 1.3.0 — corte, encaixes e preparo de modelos 3D para impressão
 =======================================================================
 Desenvolvido por: CleitinhoDEV
 Site: https://www.bugzinho.com/   ·   Apoie: https://www.bugzinho.com/donate
@@ -27,7 +27,8 @@ FERRAMENTAS (atalho)
   C  Corte circular / furo — cilindro ou esfera; ponto branco = raio,
      losango = profundidade; "Atravessar a peça toda". Enter recorta.
   L  Contorno na superfície — pontos ou laço livre desenhados SOBRE a malha;
-     só corta com o contorno fechado (clique no 1º ponto ou Enter).
+     ao fechar (clique no 1º ponto ou Enter) aparece a PRÉVIA editável;
+     Recortar (Enter) aplica exatamente a prévia. Veja CONTORNO abaixo.
   B  Pincel de recorte — pinte a região (Ctrl apaga, Ctrl+roda ou [ ] muda o tamanho).
   J  Encaixes (pinos e furos) — veja ENCAIXES abaixo.
   O  Booleanas — unir, subtrair, interseção entre peças.
@@ -60,6 +61,20 @@ MODO DE EDIÇÃO (novo na 1.2.0)
   E extruda faces; Subdividir; K faca (clique pontos, Enter corta);
   J liga 2 vértices; X/Del exclui ou dissolve; M funde (centro ou distância).
   Ctrl+Z desfaz tudo. Peças de até 400 mil triângulos.
+
+CONTORNO COM PRÉVIA EDITÁVEL (novo na 1.3.0)
+  O traço segue a superfície entre os pontos (Caminho: Superfície). "Reto" é o
+  modo antigo; "Molde" vira curva suave com alças roxas para arrastar (Alt solta
+  as alças; duplo clique ou C no ponto = canto vivo/suave).
+  Ao fechar o laço: recorte em laranja + superfície de corte translúcida.
+  Ajuste: Tampa plana/abaulada/seguir pontos, Curvatura/Bojo (oval para fora ou
+  para dentro, teclas [ ]), Superfície/Atravessar/Profundidade, Deslocar
+  contorno, Folga entre partes, O que manter, Inverter lado (I).
+  Laços tortos ou cruzados são desembaraçados sozinhos; se não der para cortar,
+  o Diagnóstico mostra o motivo e uma dica (trecho em vermelho).
+  Linha aberta: Shift+Enter = faca curva que atravessa a peça.
+  Ctrl+Z/Ctrl+Shift+Z desfazem a edição; Esc descarta; Salvar/Abrir contorno
+  (.json); Espelhar X/Y/Z; Encaixar em vértices e arestas.
 
 LIMPEZA INTERNA E SAÚDE DA MALHA (novo na 1.2.0)
   Verificar e reparar (Q) > Limpeza interna > Analisar interior: o que está
