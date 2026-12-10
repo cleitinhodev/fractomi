@@ -35,6 +35,15 @@
 
 ---
 
+> [!NOTE]
+> ### 🧪 Novidades da 2.1.0 (pré-lançamento)
+> Este branch (`v2.1.0`) é um **pré-lançamento para testes**; a versão estável continua sendo a **[2.0.0](https://github.com/cleitinhodev/fractomi/releases/tag/v2.0.0)**.
+>
+> - **Fatiamento de objeto** (`Shift+L`, seção Cortes): desenhe um laço como no Contorno e o Fractomi abre uma **fenda bem fina** ao longo dele **na mesma peça** — ela continua **um único objeto, na mesma camada**, com os dois lados da abertura fechados (estanque). Ex.: abrir uma argola.
+> - Opções: **abertura** de 0,05 a 5 mm (atalhos 0,1 / 0,2 / 0,3 / 0,5), **atravessar tudo** ou **profundidade limitada**, **posição** da abertura (centro, lado A ou lado B), **chanfro** nas bordas e **“Manter como um único objeto”**.
+> - Sem prévia pesada: enquanto você edita só aparece a faixa na vista; o cálculo roda ao clicar em **Fatiar**, em segundo plano, com progresso e **Cancelar**. Um único Ctrl+Z desfaz.
+> - Download: [Releases › v2.1.0](https://github.com/cleitinhodev/fractomi/releases/tag/v2.1.0). O Contorno na superfície (L) continua igual ao da 2.0.0.
+
 ## ✨ O que é
 
 O **Fractomi 2.0.0** é um programa de desktop para quem imprime em 3D e precisa **dividir modelos grandes em
@@ -119,6 +128,7 @@ A **2.0.0** é a versão estável principal. Todas as versões: **[Releases](htt
 | Corte por plano | `P` | Dividir a peça por um plano; opção **curvar** transforma o corte num arco. Tampas fechadas automaticamente. |
 | Corte circular / furo | `C` | Furo cilíndrico passante ou com profundidade, ou recortar um disco/cilindro como peça nova. |
 | Contorno na superfície | `L` | Clique pontos sobre o modelo formando um laço fechado; a região vira uma peça separada e estanque. |
+| Fatiamento de objeto *(2.1.0)* | `Shift+L` | Laço como o do Contorno, mas abre uma fenda fina (0,05–5 mm) na mesma peça: continua um único objeto, lados fechados. |
 | Pincel de recorte | `B` | Pinte a superfície (Ctrl apaga); a área pintada é separada como nova peça. |
 | Encaixes | `J` | Pinos e furos editáveis com 5 formatos; modos Par, Livre e pino solto; folga configurável. |
 | Booleanas | `O` | União, diferença e interseção entre duas ou mais peças. |
@@ -148,6 +158,7 @@ A **2.0.0** é a versão estável principal. Todas as versões: **[Releases](htt
 | `M` | Malha | `Q` | Verificar e reparar |
 | `T` | Medir | `Esc` | Voltar a Selecionar / cancelar |
 | `Shift+A` | Adicionar forma | `Tab` | Entrar / sair do modo de edição |
+| `Shift+L` | Fatiamento de objeto *(2.1.0)* | | |
 | `Ctrl+O` | Abrir projeto ou modelo | `Ctrl+E` | Exportar |
 | `Ctrl+S` | Salvar projeto | `Ctrl+Shift+S` | Salvar como |
 | `Ctrl+N` | Novo projeto | `Ctrl+Shift+E` | Exportar em lote |
@@ -276,6 +287,7 @@ Dentro do programa, clique no **♥** no canto superior direito.
 
 ## 📚 Histórico de versões
 
+- **2.1.0** (dez/2026, **pré-lançamento**) — 2.0.0 + **Fatiamento de objeto** (fenda fina na mesma peça).
 - **2.0.0** (dez/2026) — versão **estável** atual e base para as próximas. Reúne tudo da 1.2.0 e acrescenta a barra da esquerda encolhível e o painel da direita redimensionável.
 - **1.2.0** — formas prontas (Shift+A), modo de edição (Tab), limpeza interna e saúde da malha. Tudo isso entra na 2.0.0.
 - **1.1.0** — projetos `.fractomi`, camadas com pastas e bloqueio, exportação em lote. Tudo isso entra na 2.0.0.

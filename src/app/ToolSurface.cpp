@@ -124,7 +124,7 @@ void ContourTool::closeLoop() {
   retrace();
   updateUi();
   emit hintsChanged();
-  toast("Contorno fechado ✓ — clique em Cortar (Enter)", 1);
+  toast(closedToast(), 1);
   refresh();
 }
 

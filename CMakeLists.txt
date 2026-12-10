@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Fractomi VERSION 2.0.0 DESCRIPTION "Fractomi - corte e preparo de modelos 3D para impressao" LANGUAGES C CXX)
+project(Fractomi VERSION 2.1.0 DESCRIPTION "Fractomi - corte e preparo de modelos 3D para impressao" LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,7 +31,7 @@ add_library(r3dcore STATIC
   src/core/Bool.cpp src/core/SurfaceCut.cpp src/core/Cuts.cpp src/core/Connectors.cpp
   src/core/Subdivide.cpp src/core/Sculpt.cpp src/core/IO.cpp src/core/Sample.cpp
   src/core/FileNames.cpp src/core/Project.cpp
-  src/core/Shapes.cpp src/core/EditMesh.cpp src/core/Cleanup.cpp
+  src/core/Shapes.cpp src/core/EditMesh.cpp src/core/Cleanup.cpp src/core/Slice.cpp
   third_party/miniz/miniz.c third_party/ufbx/ufbx.c)
 target_include_directories(r3dcore PUBLIC src third_party ${GLM_INCLUDE} PRIVATE third_party/miniz third_party/ufbx)
 target_compile_definitions(r3dcore PUBLIC GLM_FORCE_XYZW_ONLY GLM_ENABLE_EXPERIMENTAL)

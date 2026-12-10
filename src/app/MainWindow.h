@@ -50,6 +50,8 @@ class MainWindow : public QMainWindow {
   void setStatus(const QString& s);
   void toast(const QString& s, int kind = 0);
   bool busy() const { return busy_; }
+  /// ferramentas com cálculo próprio em segundo plano (ex.: Fatiamento) marcam o app como ocupado
+  void setBusyState(bool b, const QString& label) { setBusy(b, label); }
   void updateHints();
   void openFiles(const QStringList& files);
   // ---- projeto (.fractomi)

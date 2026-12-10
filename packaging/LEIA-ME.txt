@@ -1,5 +1,5 @@
-FRACTOMI 2.0.0 — corte, encaixes e preparo de modelos 3D para impressão
-=======================================================================
+FRACTOMI 2.1.0 (pré-lançamento) — corte, encaixes e preparo de modelos 3D para impressão
+=======================================================================================
 Desenvolvido por: CleitinhoDEV
 Site: https://www.bugzinho.com/   ·   Apoie: https://www.bugzinho.com/donate
 Projeto: https://github.com/cleitinhodev/fractomi
@@ -28,6 +28,12 @@ FERRAMENTAS (atalho)
      losango = profundidade; "Atravessar a peça toda". Enter recorta.
   L  Contorno na superfície — pontos ou laço livre desenhados SOBRE a malha;
      só corta com o contorno fechado (clique no 1º ponto ou Enter).
+  Shift+L  Fatiamento de objeto (novo na 2.1.0) — desenhe o laço igual ao Contorno;
+     "Fatiar" abre uma fenda fina (0,05 a 5 mm; atalhos 0,1/0,2/0,3/0,5) na MESMA
+     peça: continua um único objeto, na mesma camada, com os dois lados fechados.
+     Opções: atravessar tudo ou profundidade limitada, posição (centro/lado A/B),
+     chanfro e "Manter como um único objeto". Calcula só ao clicar em Fatiar,
+     em segundo plano (Esc cancela). Um Ctrl+Z desfaz.
   B  Pincel de recorte — pinte a região (Ctrl apaga, Ctrl+roda ou [ ] muda o tamanho).
   J  Encaixes (pinos e furos) — veja ENCAIXES abaixo.
   O  Booleanas — unir, subtrair, interseção entre peças.

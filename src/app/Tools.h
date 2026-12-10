@@ -10,6 +10,7 @@
 #include "core/Shapes.h"
 #include "core/EditMesh.h"
 #include "core/Cleanup.h"
+#include "core/Slice.h"
 #include <map>
 #include <set>
 
@@ -202,14 +203,15 @@ class ContourTool : public Tool {
   void paint(QPainter&) override;
   void docChanged() override;
   QWidget* bottomBar() override;
-  void apply();
-  void clear();
+  virtual void apply();
+  virtual void clear();
   void closeLoop();
 
  protected:
   QWidget* createPanel() override;
+  /// aviso ao fechar o laço (o Fatiamento de objeto usa outro texto)
+  virtual QString closedToast() const { return "Contorno fechado ✓ — clique em Cortar (Enter)"; }
 
- private:
   struct Pt { r3d::vec3 p; int tri; };
   std::vector<Pt> pts_;
   bool closed_ = false, lasso_ = false, drawing_ = false;
@@ -224,10 +226,73 @@ class ContourTool : public Tool {
   QLabel* info_ = nullptr;
   Segmented* modeSeg_ = nullptr;
   bool hitPart(const QPointF& p, Pt& out, bool anyPart);
-  void retrace();
+  virtual void retrace();
   int pointAt(const QPointF& p) const;
   int segmentAt(const QPointF& p, r3d::vec3* where) const;
-  void updateUi();
+  virtual void updateUi();
+};
+
+// ---------------------------------------------------------------- Fatiamento de objeto (2.1.0)
+/// Mesmo desenho do laço do Contorno (pontos / laço livre), mas abre uma fenda fina ao longo dele
+/// na MESMA peça (mesma camada), com os dois lados fechados. Sem prévia booleana: só a faixa na vista.
+class SliceTool : public ContourTool {
+  Q_OBJECT
+  friend class MainWindow;
+
+ public:
+  using ContourTool::ContourTool;
+  QString key() const override { return "slice"; }
+  QString title() const override { return "Fatiamento de objeto"; }
+  QString iconName() const override { return "slice"; }
+  QString shortcut() const override { return "Shift+L"; }
+  QString tip() const override { return "Abre uma fenda fina ao longo do laço sem separar a peça: continua um único objeto, com os dois lados fechados."; }
+  QString onboarding() const override;
+  QList<MouseHint> hints() const override;
+  void activate() override;
+  void deactivate() override;
+  bool key(QKeyEvent*) override;
+  void drawGL(Renderer&) override;
+  void paint(QPainter&) override;
+  QWidget* bottomBar() override;
+  void apply() override;
+  void clear() override;
+  void cancelJob();
+  bool running() const { return running_; }
+  r3d::slice::Params params() const;
+  std::vector<r3d::vec3> loopPoints() const;  // laço completo (trechos pela superfície)
+
+ protected:
+  QWidget* createPanel() override;
+  QString closedToast() const override { return "Laço fechado ✓ — ajuste a abertura e clique em Fatiar (Enter)"; }
+  void retrace() override;
+  void updateUi() override;
+
+ private:
+  void updateOutline();
+  void paramsChanged();
+  void setRunning(bool on);
+  void finished(int gen, int partId, r3d::MeshPtr before, r3d::slice::Result& r, double secs);
+  r3d::slice::Outline outline_;
+  float gap_ = 0.3f, depth_ = 3.0f, chamfer_ = 0.3f;
+  bool through_ = true, chamferOn_ = false, keepSingle_ = true;
+  r3d::slice::Side side_ = r3d::slice::Side::Center;
+  bool running_ = false;
+  int gen_ = 0;
+  std::shared_ptr<r3d::slice::Progress> prog_;
+  class QTimer* progTimer_ = nullptr;
+  class QElapsedTimer* clock_ = nullptr;
+  NumField *gapF_ = nullptr, *depthF_ = nullptr, *chamferF_ = nullptr;
+  Segmented *sideSeg_ = nullptr, *depthSeg_ = nullptr;
+  Toggle *chamferT_ = nullptr, *keepT_ = nullptr;
+  QLabel *resultLbl_ = nullptr, *progLbl_ = nullptr, *outlineLbl_ = nullptr;
+  class QProgressBar* progBar_ = nullptr;
+  QWidget* progBox_ = nullptr;
+  QPushButton *sliceBtn_ = nullptr, *cancelBtn_ = nullptr, *barSlice_ = nullptr, *barCancel_ = nullptr, *barClose_ = nullptr;
+  QWidget* sbar_ = nullptr;
+  Segmented* sModeSeg_ = nullptr;
+  QString lastResult_;
+  int lastParts_ = 0;
+  double lastRemoved_ = 0;
 };
 
 // ---------------------------------------------------------------- Pincel de recorte

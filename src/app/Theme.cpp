@@ -49,6 +49,7 @@ static const QHash<QString, QString>& paths() {
       {"move", R"(<polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/>)"},
       {"plane", R"(<path d="M2.5 16.5 8 11h13.5L16 16.5z"/><path d="M12 2v6.5"/><path d="M12 19v3"/><path d="m9.5 5 2.5-3 2.5 3"/>)"},
       {"circle", R"(<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" stroke-dasharray="2.2 2.2"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/>)"},
+      {"slice", R"(<path d="M9.6 3.3A8.6 8.6 0 1 0 14.4 3.3"/><path d="M12 1v9"/><path d="M10 10h4"/>)"},
       {"contour", R"(<path d="M5 17C2 14 3 6 9 4.5s12 1 12 6.5-6 8-11 6.5"/><circle cx="5" cy="17" r="2"/><circle cx="9" cy="4.5" r="1.4"/><circle cx="21" cy="11" r="1.4"/><path d="M5 19v3"/>)"},
       {"lasso", R"(<path d="M7 22a5 5 0 0 1-2-4"/><path d="M3.3 14A6.8 6.8 0 0 1 2 10c0-4.4 4.5-8 10-8s10 3.6 10 8-4.5 8-10 8a12 12 0 0 1-5-1"/><path d="M5 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/>)"},
       {"brush", R"(<path d="m14.6 17.9-10.7-2.9"/><path d="M18.4 2.6a1 1 0 1 1 3 3l-4 4a.5.5 0 0 0 0 .7l.9.9a2.4 2.4 0 0 1 0 3.4l-.9.9a.5.5 0 0 1-.7 0L8.4 7.3a.5.5 0 0 1 0-.7l.9-.9a2.4 2.4 0 0 1 3.4 0l.9.9a.5.5 0 0 0 .7 0z"/><path d="M9 8c-1.8 2.7-4 3.5-6.6 3.9a.5.5 0 0 0-.3.8l7.3 8.9a1 1 0 0 0 1.2.2C12.7 20.4 16 16.8 16 15"/>)"},

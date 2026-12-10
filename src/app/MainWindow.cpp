@@ -162,7 +162,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
   resize(1480, 920);
   doc_ = new Document(this);
   vp_ = new Viewport(doc_, this);
-  tools_ = {new SelectTool(this), new PlaneTool(this),     new CircleTool(this),  new ContourTool(this),
+  tools_ = {new SelectTool(this), new PlaneTool(this),     new CircleTool(this),  new ContourTool(this), new SliceTool(this),
             new BrushTool(this),  new ConnectorTool(this), new BooleanTool(this), new SculptTool(this),
             new MeshTool(this),   new CheckTool(this),     new MeasureTool(this), new AddTool(this),
             new EditTool(this)};
@@ -275,6 +275,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     QWidget* f = QApplication::focusWidget();
     if (qobject_cast<QLineEdit*>(f) || qobject_cast<QAbstractSpinBox*>(f)) return;
     setTool("add");
+  });
+  sc(QKeySequence("Shift+L"), [this] {
+    if (busy_) return;
+    QWidget* f = QApplication::focusWidget();
+    if (qobject_cast<QLineEdit*>(f) || qobject_cast<QAbstractSpinBox*>(f)) return;
+    setTool("slice");
   });
   sc(QKeySequence(Qt::Key_Tab), [this] {
     QWidget* f = QApplication::focusWidget();
@@ -469,6 +475,7 @@ QWidget* MainWindow::buildLeftBar() {
   add("plane");
   add("circle");
   add("contour");
+  add("slice");
   add("brush");
   section("Montagem");
   add("connector");
@@ -1325,7 +1332,7 @@ void MainWindow::showHelp(const QString& section) {
   if (!help_) help_ = new HelpWindow(this);
   if (!section.isEmpty()) help_->showSection(section);
   else if (tool_) {  // abre na seção da ferramenta ativa
-    static const std::map<QString, QString> M = {{"plane", "plane"}, {"circle", "circle"}, {"contour", "contour"}, {"brush", "brush"},
+    static const std::map<QString, QString> M = {{"plane", "plane"}, {"circle", "circle"}, {"contour", "contour"}, {"slice", "slice"}, {"brush", "brush"},
                                                  {"connector", "connectors"}, {"boolean", "boolean"}, {"sculpt", "sculpt"},
                                                  {"mesh", "mesh"}, {"check", "check"}, {"measure", "measure"}};
     auto it = M.find(tool_->key());

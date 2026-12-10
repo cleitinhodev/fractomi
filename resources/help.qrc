@@ -25,4 +25,6 @@
   <file alias="exportar_saude.png">help/exportar_saude.png</file>
   <file alias="barra_encolhida.png">help/barra_encolhida.png</file>
   <file alias="painel_largo.png">help/painel_largo.png</file>
+  <file alias="fatiamento.png">help/fatiamento.png</file>
+  <file alias="fatiamento_resultado.png">help/fatiamento_resultado.png</file>
 </qresource></RCC>

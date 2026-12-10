@@ -96,3 +96,15 @@ Decisão do usuário: esquecer 1.3.0–1.6.0 (prévias/contornos) e voltar à 1.
 - [x] Autoteste seção 14 (22 verificações novas). Linux: núcleo 230 ok, interface 101 ok / 0 falhas. Wine: idem. Abre normal no wine.
 - [x] Pacote `Fractomi-2.0.0-Windows-x64.zip` + SHA256SUMS.txt em /workspace/fractomi-entrega/v2.0.0. WIP abandonado da v1.7.0 guardado em `git stash` (não publicado).
 - [x] README reescrito como documento da 2.0.0 (recursos unificados, histórico 1.3–1.6 à parte, capturas novas, pacote Linux 2.0.0 no mesmo release).
+
+## v2.1.0 (branch `v2.1.0`, a partir de `v2.0.0` = fa5f752, dez/2026) — pré-lançamento
+- [x] Nova ferramenta **Fatiamento de objeto** (`slice`, Shift+L, Cortes logo abaixo do Contorno): mesmo desenho do laço do Contorno
+      (SliceTool herda ContourTool; o Contorno não mudou: só `private`→`protected` e métodos virtuais, mesmo texto/comportamento).
+- [x] Núcleo `core/Slice.{h,cpp}`: lâmina fechada = superfície do laço (projeção no plano médio, alturas preservadas) engrossada pela
+      abertura; subtração Manifold; resultado sempre estanque ou erro em PT-BR sem alterar a peça. Atravessar / profundidade limitada,
+      posição centro/lado A/lado B, chanfro, contagem de partes e volume removido.
+- [x] Sem prévia booleana: só a faixa (bordas A/B e fundo) na vista. Fatiar roda em QtConcurrent com etapas, Cancelar (Esc) imediato.
+- [x] "Manter como um único objeto" (padrão): `setMesh` na mesma camada (id, nome, cor, pasta, bloqueio/visibilidade); desligado → `replaceWith`.
+      Um passo de desfazer. Laço vale só na sessão da ferramenta.
+- [x] Ajuda (seção nova com 2 imagens + atalho), README (nota 2.1.0), LEIA-ME, versão 2.1.0.
+- [x] Testes: núcleo 248 ok (18 novos), interface 128 ok (27 novos), 0 falhas em Linux e wine; argola de 1.048.576 tri fatiada em ~1,4 s (Linux) / 3,3 s (wine).

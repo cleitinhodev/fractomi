@@ -168,6 +168,40 @@ Fora do retângulo o corte continua reto, na direção da borda.</p>
 )" IMG("contorno_braco", "Para separar um braço, dê a volta completa nele.") R"(
 )" TIP("Para tirar só um pedaço da superfície (ex.: um emblema), contorne a área; para separar um membro, dê a volta inteira em torno dele.")},
 
+{"slice", "Fatiamento de objeto (Shift+L)", "slice", R"(
+<h1>Fatiamento de objeto <span class=key>Shift+L</span></h1>
+<p>Abre uma <b>fenda bem fina</b> ao longo de um laço, <b>na mesma peça</b>: ela <b>não</b> vira uma camada nova.
+Ex.: numa argola, fatiar uma seção deixa a argola aberta, mas ela continua <b>um único objeto</b>, com os
+<b>dois lados da abertura fechados</b> (estanque, pronta para imprimir). O Contorno na superfície (L) continua igual:
+ele separa em peças; o Fatiamento abre uma fenda.</p>
+)" IMG("fatiamento", "Laço em volta do tubo da argola: as bordas azul (lado A) e violeta (lado B) mostram a faixa que será aberta.") R"(
+<h3>Desenhar o laço</h3>
+<ul>
+<li>Igual ao Contorno: <b>Pontos</b> (clique sobre a peça) ou <b>Laço livre</b> (segure e desenhe).</li>
+<li>Dê a <b>volta completa</b> na parte que vai fatiar e feche no <b>primeiro ponto</b> (ou Enter).
+Arraste pontos para ajustar; <b>botão direito</b> apaga; <b>Desfazer ponto</b> remove o último.</li>
+<li>O laço vale só enquanto a ferramenta está aberta: ao trocar de ferramenta ele é descartado.</li>
+</ul>
+<h3>Opções</h3>
+<ul>
+<li><b>Abertura</b>: largura da fenda, de 0,05 a 5 mm (padrão 0,3 mm). Atalhos <b>0,1 / 0,2 / 0,3 / 0,5</b>.</li>
+<li><b>Posição da abertura</b>: <b>No centro</b> do laço, ou toda para o <b>Lado A</b> (borda azul) ou o <b>Lado B</b> (borda violeta).</li>
+<li><b>Chanfro nas bordas</b>: abre um pequeno “V” na entrada da fenda (as bordas ficam chanfradas).</li>
+<li><b>Profundidade</b>: <b>Atravessar tudo</b> ou <b>Limitada</b> — a fenda entra só a medida escolhida a partir da superfície
+e a peça continua inteira por dentro (a linha laranja mostra o fundo).</li>
+<li><b>Manter como um único objeto</b> (ligado): o resultado fica na <b>mesma camada</b> — nome, cor, pasta e posição —
+mesmo que a fenda separe a peça em mais de uma parte. Desligado: as partes soltas viram camadas separadas.</li>
+</ul>
+<h3>Fatiar</h3>
+<ol>
+<li>Nada é calculado enquanto você edita: a vista mostra só a faixa.</li>
+<li><b>Fatiar</b> (Enter) calcula em segundo plano, com o progresso no painel; <b>Cancelar</b> (Esc) para na hora e não muda nada.</li>
+<li>No fim, o painel mostra o <b>volume removido</b> e a <b>quantidade de partes</b>. <b>Ctrl+Z</b> desfaz tudo de uma vez.</li>
+<li>Se não der para fatiar (laço com dobra, peça aberta, laço fora da peça…), aparece um aviso e a peça fica como estava.</li>
+</ol>
+)" IMG("fatiamento_resultado", "Depois de fatiar: a argola tem uma abertura de 1 mm e continua uma única camada.") R"(
+)" TIP("Para a fenda ficar certinha, desenhe o laço o mais “plano” possível (como uma fatia). Laços muito tortos ou com dobras, vistos de frente, não são aceitos. Peças abertas precisam passar antes por Verificar > Reparar.")},
+
 {"brush", "Pincel de recorte (B)", "brush", R"(
 <h1>Pincel de recorte <span class=key>B</span></h1>
 )" IMG("pincel", "A região pintada (laranja) vira uma peça separada.") R"(
@@ -552,6 +586,7 @@ coração pulsando. Desligue em computadores mais fracos: sem efeitos, <b>nenhum
 <tr><td>)" K("M") R"(</td><td>Malha</td><td>)" K("Q") R"(</td><td>Verificar e reparar</td></tr>
 <tr><td>)" K("T") R"(</td><td>Medir</td><td>)" K("Esc") R"(</td><td>Voltar a Selecionar / cancelar</td></tr>
 <tr><td>)" K("Shift+A") R"(</td><td>Adicionar forma</td><td>)" K("Tab") R"(</td><td>Entrar/sair do modo de edição</td></tr>
+<tr><td>)" K("Shift+L") R"(</td><td>Fatiamento de objeto</td><td></td><td></td></tr>
 </table>
 <h3>Modo de edição</h3>
 <table class=grid>

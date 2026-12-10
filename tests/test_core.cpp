@@ -18,6 +18,7 @@
 #include "core/Sculpt.h"
 #include "core/Subdivide.h"
 #include "core/SurfaceCut.h"
+#include "core/Slice.h"
 
 using namespace r3d;
 static int fails = 0, passes = 0;
@@ -583,6 +584,120 @@ int main() {
     CHECK(si > 0 && !segs.empty(), "autointerseção detectada entre partes sobrepostas (%lld)", si);
     CHECK(cleanup::selfIntersections(s1) == 0, "esfera simples sem autointerseção");
     CHECK(cleanup::analyze(cross).st.innerShells == 0, "partes que se cruzam não são removidas como internas");
+  }
+
+  std::printf("== fatiamento de objeto (2.1.0)\n");
+  {
+    auto torus = [](float R, float r, int segs, int rings) {
+      shapes::Params p = shapes::defaults(shapes::Kind::Torus);
+      p.major = R;
+      p.minor = r;
+      p.vertices = segs;
+      p.rings = rings;
+      return shapes::make(p);
+    };
+    const float R = 20, r = 5;
+    const int rings = 64;
+    Mesh ring = torus(R, r, 128, rings);
+    auto bb = ring.bbox();
+    float zc = (bb.lo.z + bb.hi.z) * 0.5f;
+    // laço em volta do tubo (seção em x = R, plano XZ)
+    auto tubeLoop = [&](float ang, int n) {
+      std::vector<vec3> L;
+      vec3 dir(std::cos(ang), std::sin(ang), 0);
+      for (int k = 0; k < n; ++k) {
+        float t = k / float(n) * 6.2831853f;
+        L.push_back(dir * (R + r * std::cos(t)) + vec3(0, 0, zc + r * std::sin(t)));
+      }
+      return L;
+    };
+    double A = 0.5 * rings * r * r * std::sin(6.2831853 / rings);  // área da seção do tubo facetado
+    slice::Params sp;
+    sp.gap = 0.3f;
+    auto rr = slice::run(ring, tubeLoop(0.31f, 24), sp);
+    double expect = sp.gap * A;
+    CHECK(rr.ok && solid(rr.mesh, "argola fatiada"), "argola fatiada: resultado estanque (%s)", rr.error.c_str());
+    CHECK(rr.ok && rr.parts == 1, "argola fatiada continua um único objeto (%zu cascas)", rr.parts);
+    CHECK(rr.ok && std::abs(rr.removed - expect) / expect < 0.03, "volume removido = abertura × seção (%.3f ≈ %.3f mm³)", rr.removed, expect);
+    sp.gap = 1.0f;
+    auto r1 = slice::run(ring, tubeLoop(0.31f, 24), sp);
+    CHECK(r1.ok && std::abs(r1.removed / rr.removed - 1.0 / 0.3) < 0.15, "volume acompanha a abertura (1,0 mm: %.2f mm³)", r1.removed);
+    // laço desenhado com poucos pontos (4 cliques) — a lâmina passa da superfície e corta mesmo assim
+    sp.gap = 0.3f;
+    auto r4 = slice::run(ring, tubeLoop(1.2f, 6), sp);
+    CHECK(r4.ok && r4.parts == 1 && solid(r4.mesh, "6 pontos"), "laço com 6 pontos também fatia por inteiro (%s)", r4.error.c_str());
+    // profundidade limitada: fenda de 2 mm a partir da superfície
+    sp.through = false;
+    sp.depth = 2.0f;
+    auto rd = slice::run(ring, tubeLoop(0.31f, 24), sp);
+    double inner = 0.5 * rings * (r - 2) * (r - 2) * std::sin(6.2831853 / rings);
+    double expD = sp.gap * (A - inner);
+    CHECK(rd.ok && solid(rd.mesh, "fenda limitada") && rd.parts == 1, "fenda com profundidade limitada: estanque, 1 objeto (%s)", rd.error.c_str());
+    CHECK(rd.ok && std::abs(rd.removed - expD) / expD < 0.06 && rd.removed < rr.removed, "fenda de 2 mm remove só o anel externo (%.3f ≈ %.3f mm³)", rd.removed, expD);
+    sp.depth = 50.0f;  // maior que o contorno: atravessa
+    auto rdd = slice::run(ring, tubeLoop(0.31f, 24), sp);
+    CHECK(rdd.ok && !rdd.note.empty() && std::abs(rdd.removed - rr.removed) / rr.removed < 0.02, "profundidade maior que a peça vira 'atravessar' com aviso");
+    sp.through = true;
+    // lado da abertura: centralizada, lado A, lado B — mesma quantidade, posições diferentes
+    {
+      auto L = tubeLoop(0.31f, 24);
+      slice::Params pa = sp, pb = sp;
+      pa.side = slice::Side::A;
+      pb.side = slice::Side::B;
+      auto oc = slice::outline(L, sp), oa = slice::outline(L, pa), ob = slice::outline(L, pb);
+      float dA = glm::dot(oa.sideA[0] - oc.sideA[0], oc.normal), dB = glm::dot(ob.sideB[0] - oc.sideB[0], oc.normal);
+      CHECK(std::abs(dA - sp.gap / 2) < 1e-3f && std::abs(dB + sp.gap / 2) < 1e-3f, "lado da abertura: A desloca +%.2f, B desloca %.2f", dA, dB);
+      auto ra = slice::run(ring, L, pa), rb2 = slice::run(ring, L, pb);
+      CHECK(ra.ok && rb2.ok && std::abs(ra.removed - rr.removed) / rr.removed < 0.02 && std::abs(rb2.removed - rr.removed) / rr.removed < 0.02 && solid(ra.mesh, "lado A") && solid(rb2.mesh, "lado B"),
+            "abertura para um lado ou para o outro: estanque e mesma quantidade");
+    }
+    // chanfro nas bordas da abertura
+    sp.chamfer = 0.4f;
+    auto rc = slice::run(ring, tubeLoop(0.31f, 24), sp);
+    CHECK(rc.ok && solid(rc.mesh, "chanfro") && rc.parts == 1 && rc.removed > rr.removed * 1.05, "chanfro nas bordas: estanque e remove um pouco mais (%.2f mm³)", rc.removed);
+    sp.chamfer = 0;
+    // barra atravessada: duas cascas (o app mantém na mesma camada por padrão)
+    {
+      Mesh bar = prims::box(vec3(10, 10, 60));
+      std::vector<vec3> L;
+      for (int k = 0; k < 16; ++k) {
+        float t = k / 16.0f * 6.2831853f;
+        float c = std::cos(t), sn = std::sin(t), k2 = 5.0f / std::max(std::abs(c), std::abs(sn));
+        L.push_back(vec3(c * k2, sn * k2, 3.0f));  // pontos sobre as faces da barra (seção 10 × 10)
+      }
+      auto rbar = slice::run(bar, L, sp);
+      CHECK(rbar.ok && rbar.parts == 2 && solid(rbar.mesh, "barra"), "barra atravessada vira 2 cascas na mesma malha (%zu, %s)", rbar.parts, rbar.error.c_str());
+      CHECK(rbar.ok && std::abs(rbar.removed - 100.0 * sp.gap) < 100.0 * sp.gap * 0.02, "barra: volume removido = 10 × 10 × abertura (%.3f)", rbar.removed);
+      // erros claros, sem alterar nada
+      Mesh open = bar;
+      open.F.resize(open.F.size() - 3);
+      auto ro = slice::run(open, L, sp);
+      CHECK(!ro.ok && ro.error.find("fechada") != std::string::npos, "peça aberta: erro claro (%s)", ro.error.c_str());
+      std::vector<vec3> far;
+      for (auto q : L) far.push_back(q + vec3(200, 0, 0));
+      auto rf = slice::run(bar, far, sp);
+      CHECK(!rf.ok && !rf.error.empty(), "laço longe da peça: erro claro (%s)", rf.error.c_str());
+      std::vector<vec3> eight = {{-5, -5, 3}, {5, 5, 3}, {5, -1, 3}, {-5, 4, 3}};
+      auto r8 = slice::run(bar, eight, sp);
+      CHECK(!r8.ok && r8.error.find("cruza") != std::string::npos, "laço que cruza a si mesmo: erro claro");
+      slice::Progress pr;
+      pr.cancel = true;
+      auto rcn = slice::run(bar, L, sp, &pr);
+      CHECK(rcn.cancelled && !rcn.ok, "cancelar interrompe o fatiamento");
+    }
+    // malha densa (~1 milhão de triângulos)
+    {
+      double tb = now();
+      Mesh big = subdivide(torus(R, r, 512, 256), false);  // 4× mais triângulos (mesma forma)
+      double tg = now() - tb;
+      double t1 = now();
+      auto rbg = slice::run(big, tubeLoop(0.31f, 48), sp);
+      double secs = now() - t1;
+      double A2 = 0.5 * 256 * r * r * std::sin(6.2831853 / 256);
+      CHECK(rbg.ok && rbg.parts == 1 && solid(rbg.mesh, "denso") && std::abs(rbg.removed - sp.gap * A2) / (sp.gap * A2) < 0.03,
+            "malha densa (%zu tri): fatiada em %.1f s, estanque, 1 objeto (%s)", big.triCount(), secs, rbg.error.c_str());
+      std::printf("  argola densa: %zu triângulos (gerada em %.1f s), fatiamento em %.1f s\n", big.triCount(), tg, secs);
+    }
   }
   std::printf("\n%d ok, %d falhas (%.1f s)\n", passes, fails, now() - t0);
   return fails ? 1 : 0;

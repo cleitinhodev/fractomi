@@ -13,7 +13,8 @@ MAP = {"interface": "exemplo", "plano": "plano", "plano_curvo": "plano_curvo", "
        "camadas": "camadas_pastas", "exportar_lote": "exportar_lote",
        "adicionar_forma": "adicionar_forma", "modo_edicao": "modo_edicao", "limpeza_interna": "limpeza_interna",
        "saude_malha": "saude_malha", "exportar_saude": "exportar_saude",
-       "barra_encolhida": "v20_barra_encolhida", "painel_largo": "v20_painel_largo"}
+       "barra_encolhida": "v20_barra_encolhida", "painel_largo": "v20_painel_largo",
+       "fatiamento": "fatiar_painel", "fatiamento_resultado": "fatiar_argola_depois"}
 # recortes (frações x0, y0, x1, y1 da captura) para destacar uma parte da janela
 CROP = {"camadas": (0.785, 0.475, 1.0, 0.965), "barra_encolhida": (0.0, 0.0, 0.42, 1.0)}
 def main():

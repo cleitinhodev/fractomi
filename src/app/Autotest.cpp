@@ -1330,6 +1330,320 @@ bool MainWindow::autotest(const QString& dir) {
     fresh();
   }
 
+  // 15. v2.1.0 — Fatiamento de objeto: fenda fina na mesma peça (mesma camada)
+  {
+    L.line("== 15. v2.1.0: fatiamento de objeto");
+    setTool("select");
+    doc_->clear();
+    idle();
+    const float R = 20, r = 5;
+    shapes::Params tp = shapes::defaults(shapes::Kind::Torus);
+    tp.kind = shapes::Kind::Torus;
+    tp.major = R;
+    tp.minor = r;
+    tp.vertices = 96;
+    tp.rings = 48;
+    Mesh ringM = shapes::make(tp);
+    const double A = 0.5 * 48 * r * r * std::sin(6.2831853 / 48);  // seção poligonal do tubo
+    // camadas: uma peça antes, a argola dentro de uma pasta, cor própria
+    int other = doc_->addPart(shapes::make(shapes::defaults(shapes::Kind::Cube)).transformed(glm::translate(mat4(1), vec3(-60, 0, 0))), "Outra");
+    (void)other;
+    int fd = doc_->createFolder("Argolas");
+    int ri = doc_->addPart(ringM, "Argola");
+    int ringId = doc_->part(ri)->id;
+    doc_->moveInto({{false, ringId}}, fd);
+    doc_->setColor(doc_->indexOf(ringId), QColor("#e05a9a"));
+    doc_->clearHistory();
+    idle();
+    auto ringIdx = [&] { return doc_->indexOf(ringId); };
+    const double vol0 = doc_->part(ringIdx())->mesh->volume();
+    const size_t tri0 = doc_->part(ringIdx())->mesh->triCount();
+    const QColor col0 = doc_->part(ringIdx())->color;
+    const int idx0 = ringIdx();
+    setTool("slice");
+    auto* t = static_cast<SliceTool*>(tool_);
+    L.check(t && tool_->key() == "slice" && toolBtns_.count("slice"), "ferramenta “Fatiamento de objeto” existe na barra da esquerda (Cortes)");
+    {
+      // fica logo depois do Contorno
+      QWidget* bc = toolBtns_.count("contour") ? toolBtns_["contour"] : nullptr;
+      QWidget* bs = toolBtns_.count("slice") ? toolBtns_["slice"] : nullptr;
+      L.check(bc && bs && bs->parentWidget() == bc->parentWidget() && bs->y() > bc->y() && bs->y() - bc->y() < bc->height() * 2 + 8,
+              "fatiamento aparece logo abaixo do Contorno");
+    }
+    // laço em volta do tubo (pontos 3D na superfície, como o Contorno usa)
+    auto loopAround = [&](int pi, vec3 c, vec3 a1, vec3 a2, int n, float reach) {
+      t->clear();
+      doc_->ensureCaches(pi);
+      t->partId_ = doc_->part(pi)->id;
+      t->mesh_ = doc_->part(pi)->mesh;
+      t->sc_ = std::make_unique<SurfaceCut>(*t->mesh_);
+      for (int i = 0; i < n; ++i) {
+        float a = i / float(n) * 6.2831853f;
+        vec3 dir = a1 * std::cos(a) + a2 * std::sin(a);
+        Hit h;
+        if (doc_->part(pi)->bvh->raycast(c + dir * reach, -dir, h, reach)) t->pts_.push_back({h.p, int(h.tri)});
+      }
+      t->retrace();
+      t->closeLoop();
+      pump(60);
+      return int(t->pts_.size()) == n && t->closed_;
+    };
+    const float ang = 0.31f;
+    const vec3 rd(std::cos(ang), std::sin(ang), 0), tc = vec3(R * std::cos(ang), R * std::sin(ang), r);
+    int runs0 = slice::runCount();
+    bool okLoop = loopAround(ringIdx(), tc, rd, vec3(0, 0, 1), 16, 9.0f);
+    L.check(okLoop && t->outline_.ok, QString("laço fechado em volta do tubo da argola (%1 pontos, faixa %2)").arg(t->pts_.size()).arg(t->outline_.ok ? "ok" : QString::fromStdString(t->outline_.error)));
+    // mexer nos parâmetros só atualiza a faixa (nenhuma booleana)
+    QElapsedTimer et;
+    et.start();
+    for (double g : {0.1, 0.2, 0.5, 1.0, 0.3}) { t->gapF_->setValue(g); t->gap_ = float(g); t->paramsChanged(); pump(10); }
+    t->sideSeg_->setIndex(1); t->side_ = slice::Side::A; t->paramsChanged();
+    t->sideSeg_->setIndex(0); t->side_ = slice::Side::Center; t->paramsChanged();
+    L.check(slice::runCount() == runs0 && doc_->part(ringIdx())->mesh->triCount() == tri0 && !t->running(),
+            QString("editar o laço e as opções não calcula nada (0 booleanas, %1 ms) — só a faixa na vista").arg(et.elapsed()));
+    L.check(t->outline_.ok && t->outline_.sideA.size() > 20 && std::abs(glm::distance(t->outline_.sideA[0], t->outline_.sideB[0]) - 0.3f) < 0.01f,
+            QString("a faixa desenhada tem a largura da abertura (%1 mm)").arg(t->outline_.ok ? glm::distance(t->outline_.sideA[0], t->outline_.sideB[0]) : -1.f, 0, 'f', 3));
+    // painel
+    {
+      QString why;
+      QWidget* pg = tool_->panel();
+      bool found = pg && pg->findChild<QWidget*>("sliceGap") && pg->findChildren<QPushButton*>("slicePreset").size() == 4;
+      L.check(found && t->keepT_ && t->keepT_->isChecked() && std::abs(t->gapF_->value() - 0.3) < 1e-6,
+              "painel: abertura 0,3 mm, atalhos 0,1/0,2/0,3/0,5, “Manter como um único objeto” ligado");
+    }
+    vp_->viewFrom(vec3(0.55f, -1, 0.65f), false);
+    vp_->frame(false, false);
+    vp_->cam.setTargetDist(tc, 70);
+    vp_->update();
+    vp_->clearToasts();
+    shot("fatiar_painel");
+    panelScroll_->verticalScrollBar()->setValue(panelScroll_->verticalScrollBar()->maximum());
+    shot("fatiar_opcoes");
+    panelScroll_->verticalScrollBar()->setValue(0);
+    // Fatiar (Enter) — em segundo plano
+    {
+      QKeyEvent ev(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+      vp_->setFocus();
+      t->key(&ev);
+    }
+    bool wasRunning = t->running() && busy_;
+    idle();
+    int i1 = ringIdx();
+    Report rp = check(*doc_->part(i1)->mesh);
+    double removed = vol0 - rp.volume;
+    double expect = 0.3 * A;
+    L.check(wasRunning, "Fatiar roda em segundo plano (app ocupado, interface livre)");
+    L.check(doc_->count() == 2 && i1 == idx0 && rp.watertight && rp.components == 1,
+            QString("argola fatiada: continua 1 camada e 1 objeto, estanque (%1 camadas, %2 casca(s))").arg(doc_->count()).arg(rp.components));
+    L.check(std::abs(removed - expect) < 0.04 * expect, QString("volume removido ≈ abertura × seção: %1 mm³ (esperado %2)").arg(removed, 0, 'f', 2).arg(expect, 0, 'f', 2));
+    L.check(doc_->part(i1)->name == "Argola" && doc_->part(i1)->color == col0 && doc_->part(i1)->folder == fd && doc_->part(i1)->visible && !doc_->part(i1)->locked,
+            "nome, cor, pasta, posição e visibilidade da camada mantidos");
+    L.check(t->pts_.empty() && t->resultLbl_ && t->resultLbl_->text().contains("mm³") && t->lastParts_ == 1,
+            "painel mostra o volume removido e a quantidade de partes: " + (t->resultLbl_ ? QString(t->resultLbl_->text()).remove(QRegularExpression("<[^>]*>")) : QString()));
+    shot("fatiar_argola_resultado");
+    // desfazer = um passo só
+    doc_->undo();
+    idle();
+    L.check(doc_->count() == 2 && std::abs(doc_->part(ringIdx())->mesh->volume() - vol0) < 1e-3 && doc_->part(ringIdx())->mesh->triCount() == tri0,
+            "desfazer (um passo) devolve a argola original");
+    doc_->redo();
+    idle();
+    L.check(std::abs(doc_->part(ringIdx())->mesh->volume() - (vol0 - removed)) < 1e-3, "refazer aplica o fatiamento de novo");
+    doc_->undo();
+    idle();
+    // profundidade limitada: a fenda entra 2 mm e a peça segue inteira por dentro
+    loopAround(ringIdx(), tc, rd, vec3(0, 0, 1), 16, 9.0f);
+    t->through_ = false;
+    t->depth_ = 2.0f;
+    t->depthSeg_->setIndex(1);
+    t->depthF_->setValue(2.0);
+    t->paramsChanged();
+    L.check(t->outline_.ok && !t->outline_.inner.empty() && t->depthF_->isEnabled(), "profundidade limitada: a vista mostra o fundo da fenda");
+    t->apply();
+    idle();
+    {
+      Report q = check(*doc_->part(ringIdx())->mesh);
+      double rem = vol0 - q.volume;
+      double rin = r * std::cos(3.14159265 / 48) - 2.0;  // apótema menos a profundidade
+      double exp2 = 0.3 * (A - 3.14159265 * rin * rin);
+      L.check(q.watertight && q.components == 1 && doc_->count() == 2 && std::abs(rem - exp2) < 0.12 * exp2,
+              QString("fenda de 2 mm: estanque, 1 objeto, removido %1 mm³ (≈ %2)").arg(rem, 0, 'f', 2).arg(exp2, 0, 'f', 2));
+    }
+    doc_->undo();
+    idle();
+    t->through_ = true;
+    t->depthSeg_->setIndex(0);
+    t->paramsChanged();
+    // estado do laço é da sessão: trocar de ferramenta e voltar não traz o laço de volta
+    loopAround(ringIdx(), tc, rd, vec3(0, 0, 1), 16, 9.0f);
+    bool hadPts = !t->pts_.empty();
+    setTool("contour");
+    pump(50);
+    setTool("slice");
+    pump(50);
+    L.check(hadPts && t->pts_.empty() && !t->closed_ && !t->outline_.ok, "trocar de ferramenta descarta o laço (não volta ao reabrir)");
+    // o Contorno da 2.0 continua com o laço dele (sem mistura entre as ferramentas)
+    L.check(static_cast<ContourTool*>(toolByKey("contour"))->pts_.empty(), "o laço do fatiamento não aparece no Contorno");
+
+    // barra 10×10×60: com a opção ligada fica 1 camada (2 cascas); desligada vira 2 camadas
+    {
+      shapes::Params bp = shapes::defaults(shapes::Kind::Cube);
+      bp.kind = shapes::Kind::Cube;
+      bp.size = vec3(10, 10, 60);
+      int bi = doc_->addPart(shapes::make(bp).transformed(glm::translate(mat4(1), vec3(60, 0, 0))), "Barra");
+      int barId = doc_->part(bi)->id;
+      idle();
+      auto barLoop = [&] {
+        t->clear();
+        int pi = doc_->indexOf(barId);
+        doc_->ensureCaches(pi);
+        t->partId_ = barId;
+        t->mesh_ = doc_->part(pi)->mesh;
+        t->sc_ = std::make_unique<SurfaceCut>(*t->mesh_);
+        const vec3 c(60, 0, 30);
+        const vec3 ns[4] = {{0, -1, 0}, {1, 0, 0}, {0, 1, 0}, {-1, 0, 0}};
+        for (int f = 0; f < 4; ++f) {
+          vec3 n = ns[f], tg = glm::cross(vec3(0, 0, 1), n);
+          for (float s : {-3.0f, 3.0f}) {
+            Hit h;
+            vec3 o = c + n * 12.0f + tg * s;
+            if (doc_->part(pi)->bvh->raycast(o, -n, h, 12.0f)) t->pts_.push_back({h.p, int(h.tri)});
+          }
+        }
+        t->retrace();
+        t->closeLoop();
+        return t->pts_.size() == 8 && t->closed_ && t->outline_.ok;
+      };
+      int n0 = doc_->count();
+      bool b1 = barLoop();
+      t->apply();
+      idle();
+      int bix = doc_->indexOf(barId);
+      Report q = check(*doc_->part(bix)->mesh);
+      L.check(b1 && doc_->count() == n0 && q.watertight && q.components == 2 && t->lastParts_ == 2 && std::abs(t->lastRemoved_ - 30.0) < 0.6,
+              QString("barra cortada de lado a lado, opção ligada: 1 camada com %1 partes, removido %2 mm³ (≈ 30)").arg(q.components).arg(t->lastRemoved_, 0, 'f', 2));
+      doc_->undo();
+      idle();
+      t->keepT_->setChecked(false);
+      t->keepSingle_ = false;
+      bool b2 = barLoop();
+      t->apply();
+      idle();
+      L.check(b2 && doc_->count() == n0 + 1 && allSolid(), QString("opção desligada: as partes viram camadas separadas (%1 → %2 camadas), todas estanques").arg(n0).arg(doc_->count()));
+      doc_->undo();
+      idle();
+      L.check(doc_->count() == n0, "desfazer junta as camadas de novo (um passo)");
+      t->keepT_->setChecked(true);
+      t->keepSingle_ = true;
+      // erro claro sem alterar a peça: laço que cruza a si mesmo (visto de frente)
+      t->clear();
+      int pi = doc_->indexOf(barId);
+      t->partId_ = barId;
+      t->mesh_ = doc_->part(pi)->mesh;
+      t->sc_ = std::make_unique<SurfaceCut>(*t->mesh_);
+      auto onFace = [&](vec3 o, vec3 d) { Hit h; if (doc_->part(pi)->bvh->raycast(o, d, h, 20.f)) t->pts_.push_back({h.p, int(h.tri)}); };
+      onFace({56, -12, 20}, {0, 1, 0});
+      onFace({64, -12, 40}, {0, 1, 0});
+      onFace({64, -12, 25}, {0, 1, 0});
+      onFace({56, -12, 38}, {0, 1, 0});
+      t->retrace();
+      t->closeLoop();
+      size_t triB = doc_->part(pi)->mesh->triCount();
+      int rc = slice::runCount();
+      t->apply();
+      idle();
+      L.check(!t->outline_.ok && QString::fromStdString(t->outline_.error).contains("cruza") && doc_->part(pi)->mesh->triCount() == triB && slice::runCount() == rc,
+              "laço com dobra: aviso claro em português e a peça não é alterada (" + QString::fromStdString(t->outline_.error).left(60) + "…)");
+      t->clear();
+      doc_->removePart(doc_->indexOf(barId));
+    }
+    // peça aberta: erro claro, nada muda
+    {
+      Mesh open = ringM;
+      open.F.resize(open.F.size() - 3 * 40);  // tira alguns triângulos: deixa de ser fechada
+      int oi = doc_->addPart(open.transformed(glm::translate(mat4(1), vec3(0, 70, 0))), "Aberta");
+      int oid = doc_->part(oi)->id;
+      idle();
+      vec3 tc2 = tc + vec3(0, 70, 0);
+      loopAround(doc_->indexOf(oid), tc2, rd, vec3(0, 0, 1), 16, 9.0f);
+      size_t trB = doc_->part(doc_->indexOf(oid))->mesh->triCount();
+      t->apply();
+      idle();
+      L.check(doc_->part(doc_->indexOf(oid))->mesh->triCount() == trB && t->resultLbl_->text().contains("fechada"),
+              "peça aberta: avisa que precisa estar fechada e não altera nada");
+      t->clear();
+      doc_->removePart(doc_->indexOf(oid));
+      idle();
+    }
+    // malha densa (~1M triângulos): cancelar libera na hora; e fatiar de verdade com a interface respondendo
+    {
+      shapes::Params dp = tp;
+      dp.vertices = 128;
+      dp.rings = 64;
+      Mesh big = subdivide(subdivide(subdivide(shapes::make(dp), false), false), false);  // 16384 × 64 = 1.048.576 tri
+      int gi = doc_->addPart(big.transformed(glm::translate(mat4(1), vec3(0, -70, 0))), "Argola densa");
+      int gid = doc_->part(gi)->id;
+      idle();
+      size_t trB = doc_->part(doc_->indexOf(gid))->mesh->triCount();
+      vec3 tc3 = tc + vec3(0, -70, 0);
+      bool lp = loopAround(doc_->indexOf(gid), tc3, rd, vec3(0, 0, 1), 16, 9.0f);
+      t->apply();
+      pump(30);
+      bool run1 = t->running();
+      QElapsedTimer ct;
+      ct.start();
+      t->cancelJob();
+      qint64 cms = ct.elapsed();
+      L.check(lp && run1 && !t->running() && !busy_ && cms < 100, QString("malha de %1 tri: Cancelar libera a interface na hora (%2 ms)").arg(trB).arg(cms));
+      pump(4000);
+      L.check(doc_->part(doc_->indexOf(gid))->mesh->triCount() == trB, "depois de cancelar, o resultado é descartado e a peça fica igual");
+      lp = loopAround(doc_->indexOf(gid), tc3, rd, vec3(0, 0, 1), 16, 9.0f);
+      QElapsedTimer ft;
+      ft.start();
+      t->apply();
+      int frames = 0, maxGap = 0;
+      QElapsedTimer gap;
+      gap.start();
+      while (t->running() && ft.elapsed() < 120000) {
+        pump(15);
+        ++frames;
+        maxGap = std::max<int>(maxGap, int(gap.restart()));
+      }
+      Report q = check(*doc_->part(doc_->indexOf(gid))->mesh);
+      L.check(lp && q.watertight && q.components == 1, QString("argola densa (%1 tri) fatiada em %2 s, estanque, 1 objeto").arg(trB).arg(ft.elapsed() / 1000.0, 0, 'f', 1));
+      L.check(maxGap < 1500, QString("a interface continua respondendo durante o cálculo (maior espera %1 ms)").arg(maxGap));
+      doc_->removePart(doc_->indexOf(gid));
+      idle();
+    }
+    // imagens: argola antes / depois (abertura de 1 mm para aparecer bem na tela)
+    {
+      setTool("select");
+      doc_->clear();
+      doc_->addPart(ringM, "Argola");
+      idle();
+      vp_->viewFrom(vec3(0.75f, -1, 0.8f), false);
+      vp_->frame(false, false);
+      vp_->cam.setTargetDist(tc, 55);
+      setTool("slice");
+      loopAround(0, tc, rd, vec3(0, 0, 1), 16, 9.0f);
+      t->gap_ = 1.0f;
+      t->gapF_->setValue(1.0);
+      t->paramsChanged();
+      vp_->clearToasts();
+      shot("fatiar_argola_antes");
+      vp_->clearToasts();
+      t->apply();
+      idle();
+      vp_->update();
+      shot("fatiar_argola_depois");
+      Report q = check(*doc_->part(0)->mesh);
+      L.check(doc_->count() == 1 && q.watertight && q.components == 1, "argola com abertura de 1 mm: 1 objeto, estanque");
+      t->gap_ = 0.3f;
+      t->gapF_->setValue(0.3);
+    }
+    setTool("select");
+  }
+
   // 11. desempenho de desenho com malha grande
   {
     fresh();
